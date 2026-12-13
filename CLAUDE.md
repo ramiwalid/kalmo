@@ -1,6 +1,7 @@
-# Trendline
+# Kalmo
 
 Product spec and non-negotiables: @claude_code_project_blueprint.md
+Production setup (Vercel and Neon): DEPLOYMENT.md
 
 ## Commands
 
@@ -28,6 +29,16 @@ Frontend (from `frontend/`, Node 24 via `.nvmrc`):
   replies containing figures no tool returned, and it can only draft entries, never log them.
 
 ## Traps
+
+- In production `vercel.json` sends `/api/*` to FastAPI and the rest to Next.js; elsewhere
+  `next.config.ts` forwards `/api`. The browser must only call its own domain: a cookie from another
+  one breaks sign-in on iPhones.
+- The API runs as many short-lived copies with a read-only disk. Keep shared state in Postgres (as
+  `core/ratelimit.py` does) and write files only to the temp folder.
+- Production installs `backend/uv.lock`. Run `uv lock` after changing dependencies, and
+  `VERCEL_SUPPORT_LARGE_FUNCTIONS=1 vercel build` to check that the bundle still builds.
+- `scripts/vercel_build.py` runs on every deploy and migrates the production database.
+- New routes need `CurrentUser`; `test_hardening.py` fails for any that answer without a session.
 
 - Log changes are queued offline (`frontend/src/lib/offline.ts`). Entry ids come from the client
   so a retry can't log twice. Keep new log mutations idempotent.

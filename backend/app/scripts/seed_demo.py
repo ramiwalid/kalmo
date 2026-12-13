@@ -14,7 +14,8 @@ from pathlib import Path
 from sqlalchemy import delete, select
 
 from app.core.auth import hash_password
-from app.core.db import SessionLocal
+from app.core.config import get_settings
+from app.core.db import SessionLocal, engine
 from app.models.schemas import ProfileIn
 from app.models.tables import Food, LogEntry, PantryItem, Target, User
 from app.services import macro_solver
@@ -70,6 +71,8 @@ def menu(day: date, rng: random.Random) -> Plan:
 
 
 def main() -> None:
+    if get_settings().production or engine.url.host not in (None, "localhost", "127.0.0.1"):
+        raise SystemExit("Refusing: the demo password is public, so this only runs locally.")
     rng = random.Random(11)
     with SessionLocal() as db:
         db.execute(delete(User).where(User.email == EMAIL))

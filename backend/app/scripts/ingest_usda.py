@@ -4,6 +4,7 @@
     python -m app.scripts.ingest_usda --skip-branded  # ~9 MB, generic foods only
 
 Safe to re-run: rows are upserted on fdc_id, so food ids and log history survive.
+Set DATABASE_URL to load a hosted database from your own machine.
 """
 
 import argparse
@@ -23,7 +24,7 @@ from sqlalchemy import delete, select, text
 from sqlalchemy.dialects.postgresql import insert
 
 from app.core.config import get_settings
-from app.core.db import SessionLocal
+from app.core.db import SessionLocal, engine
 from app.models.tables import Food, FoodPortion
 from app.scripts.brands import BRANDS, MAX_PER_BRAND
 from app.services.embeddings import embed_documents
@@ -249,6 +250,7 @@ def main() -> None:
     folder = get_settings().data_dir / "usda"
     folder.mkdir(parents=True, exist_ok=True)
 
+    print(f"Loading into {engine.url.host or 'local'}/{engine.url.database}", flush=True)
     print("SR Legacy", flush=True)
     load(generic_foods(fetch(SR_LEGACY, folder), "sr_legacy_food", "sr_legacy"))
     print("Foundation", flush=True)

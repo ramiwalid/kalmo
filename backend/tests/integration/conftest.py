@@ -199,6 +199,13 @@ def offline_embeddings(monkeypatch: pytest.MonkeyPatch) -> None:
     spelling._vocabulary.clear()
 
 
+@pytest.fixture(autouse=True)
+def fresh_limits(database: None) -> None:
+    with SessionLocal() as db:
+        db.execute(text("TRUNCATE rate_limits"))
+        db.commit()
+
+
 _count = 0
 
 

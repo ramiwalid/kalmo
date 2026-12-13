@@ -1,12 +1,15 @@
 import type { NextConfig } from "next";
 
-const backend = process.env.BACKEND_URL ?? "http://localhost:8000";
+// On Vercel, vercel.json sends /api to the API before Next.js sees it. Everywhere else Next.js
+// forwards it, to an address read at build time.
+const api = process.env.NEXT_PUBLIC_API_URL || (process.env.VERCEL ? "" : "http://localhost:8000");
 
 const nextConfig: NextConfig = {
   // `next start` serves a normal build; the Docker image asks for the self-contained one.
   output: process.env.STANDALONE ? "standalone" : undefined,
-  // Same-origin API: the session cookie stays first-party and no CORS is needed.
-  rewrites: async () => [{ source: "/api/:path*", destination: `${backend}/api/:path*` }],
+  // The browser only ever talks to our own domain. Called directly, an API on another domain
+  // would set a third-party cookie, which Safari blocks: sign-in would fail on iPhones.
+  rewrites: async () => (api ? [{ source: "/api/:path*", destination: `${api}/api/:path*` }] : []),
   headers: async () => [
     {
       source: "/sw.js",

@@ -7,3 +7,7 @@ os.environ["DATABASE_URL"] = os.environ.get(
 )
 os.environ["ASSISTANT_MODE"] = "rules"
 os.environ["ANTHROPIC_API_KEY"] = ""
+os.environ["ENVIRONMENT"] = "development"
+os.environ["SIGNUP_CODE"] = ""
+os.environ["DATABASE_URL_UNPOOLED"] = ""
+os.environ["CORS_ORIGINS"] = "https://app.example, https://www.app.example"

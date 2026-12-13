@@ -294,3 +294,10 @@ def respond(ledger: Ledger, text: str, history: Sequence[ChatTurn]) -> Assistant
         except (ClaudeUnavailable, anthropic.AnthropicError, TypeError) as e:
             log.warning("Assistant fell back to rules: %s", e)
     return with_rules(Toolbox(ledger), text)
+
+
+def over_daily_limit(ledger: Ledger, text: str) -> AssistantOut:
+    """Logging must keep working when the Claude allowance is used up."""
+    answer = with_rules(Toolbox(ledger), text)
+    note = "Today's Claude messages are used up, so the built-in parser read this one. "
+    return answer.model_copy(update={"reply": note + answer.reply})

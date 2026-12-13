@@ -4,8 +4,8 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
 # Next.js fixes the /api proxy address at build time.
-ARG BACKEND_URL=http://backend:8000
-ENV BACKEND_URL=$BACKEND_URL STANDALONE=1 NEXT_TELEMETRY_DISABLED=1
+ARG NEXT_PUBLIC_API_URL=http://backend:8000
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL STANDALONE=1 NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 
 FROM node:24-slim

@@ -1,11 +1,11 @@
 [project]
-name = "fitness-backend"
+name = "kalmo-backend"
 version = "0.1.0"
 description = "Adaptive nutrition and metabolic feedback engine"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.115",
-  "uvicorn[standard]>=0.30",
+  "uvicorn>=0.30",
   "sqlalchemy>=2.0.30",
   "psycopg[binary]>=3.2",
   "pgvector>=0.3",
@@ -20,7 +20,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "httpx>=0.27", "ruff", "mypy", "scipy-stubs"]
+dev = ["uvicorn[standard]>=0.30", "pytest>=8", "httpx>=0.27", "ruff", "mypy", "scipy-stubs"]
 
 [build-system]
 requires = ["setuptools>=70"]
@@ -29,13 +29,23 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 include = ["app*"]
 
+# Not a library: uv installs the pinned dependencies (uv.lock), and the app runs from this folder.
+[tool.uv]
+package = false
+
+[tool.vercel]
+entrypoint = "app.main:app"
+
+[tool.vercel.scripts]
+build = "python -m app.scripts.vercel_build"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
 
 [tool.ruff]
 line-length = 100
-target-version = "py311"
+target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

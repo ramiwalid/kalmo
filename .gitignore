@@ -15,5 +15,7 @@ node_modules/
 next-env.d.ts
 # datasets and model weights
 backend/data/
+backend/model/
 test-results/
 playwright-report/
+.vercel/

@@ -101,6 +101,24 @@ test("offline: the app opens, a meal logged offline survives a restart and syncs
   expect(saved).toBe(1); // sent exactly once
 });
 
+test("every field in the food sheets is large enough that iOS won't zoom", async ({ page }) => {
+  const sizes = () =>
+    page
+      .locator("input, select, textarea")
+      .evaluateAll((all) => all.map((e) => parseFloat(getComputedStyle(e).fontSize)));
+  const sheet = page.getByRole("dialog");
+  await page.getByRole("button", { name: "Log food" }).click();
+  for (const tab of ["Quick", "Search"]) {
+    await sheet.getByRole("button", { name: tab }).click();
+    await expect(sheet.getByLabel(tab === "Quick" ? "Calories" : "Search foods")).toBeVisible();
+    expect(Math.min(...(await sizes()))).toBeGreaterThanOrEqual(16);
+  }
+  await sheet.getByLabel("Search foods").fill("avocado");
+  await sheet.getByRole("button", { name: /^Avocados, raw/ }).first().click();
+  await expect(sheet.getByLabel("Unit")).toBeVisible();
+  expect(Math.min(...(await sizes()))).toBeGreaterThanOrEqual(16);
+});
+
 test("an overshoot offers three ways back", async ({ page }) => {
   await page.getByRole("button", { name: "Log food" }).click();
   const sheet = page.getByRole("dialog");
@@ -137,8 +155,12 @@ for (const path of ["/", "/log", "/trends", "/solver", "/settings"]) {
         .map((e) => ({ name: e.getAttribute("aria-label") ?? e.textContent, box: e.getBoundingClientRect() }))
         .filter(({ box }) => box.width && (box.height < 43.5 || box.width < 40))
         .map(({ name, box }) => `${name} ${Math.round(box.width)}x${Math.round(box.height)}`),
+      // iOS zooms the page in when a field's text is smaller than 16px
+      zooms: [...document.querySelectorAll("input, select, textarea")]
+        .filter((e) => parseFloat(getComputedStyle(e).fontSize) < 16)
+        .map((e) => e.getAttribute("aria-label") ?? e.id),
     }));
-    expect(found).toEqual({ overflow: 0, small: [] });
+    expect(found).toEqual({ overflow: 0, small: [], zooms: [] });
   });
 }
 

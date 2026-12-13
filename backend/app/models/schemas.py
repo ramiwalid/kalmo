@@ -47,6 +47,15 @@ class Credentials(BaseModel):
     password: str = Field(min_length=8, max_length=200)
 
 
+class Registration(Credentials):
+    signup_code: str | None = Field(default=None, max_length=200)
+
+
+class SignupOut(BaseModel):
+    open: bool
+    code_required: bool
+
+
 class ProfileFields(BaseModel):
     sex: Literal["male", "female"]
     birth_date: date

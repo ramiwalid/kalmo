@@ -1,4 +1,4 @@
-# Trendline
+# Kalmo
 
 A calorie and macro tracker that learns your real energy expenditure from what you eat and weigh.
 It is one web app for phones and desktops: on a phone, install it from the browser's
@@ -12,7 +12,7 @@ It is one web app for phones and desktops: on a phone, install it from the brows
 
 ## Run it
 
-You need Python 3.11+, Node 20.9+ (24 recommended) and Postgres with pgvector
+You need Python 3.12+, Node 24 and Postgres with pgvector
 (`brew install postgresql@18 pgvector`).
 
 ```sh
@@ -54,11 +54,9 @@ handles looser wording and follow-up questions. To turn it on, either
 
 Meal text and the day's totals are then sent to the Anthropic API, billed to your account.
 
-## Before putting it on the internet
+## Put it on the internet
 
-- Serve it over HTTPS and set `COOKIE_SECURE=true`
-- Add rate limiting on `/api/auth/*`; there is none
-- There is no email verification, password reset or account deletion yet
-- Set a real `POSTGRES_PASSWORD` and back up the database
+Follow [DEPLOYMENT.md](DEPLOYMENT.md) (Vercel and Neon). Settings are listed in
+`backend/.env.example` and `frontend/.env.example`.
 
 Food data: USDA FoodData Central (public domain). This app gives estimates, not medical advice.

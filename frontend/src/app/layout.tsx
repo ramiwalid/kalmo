@@ -4,11 +4,13 @@ import { Providers } from "@/components/providers";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "Trendline", template: "%s · Trendline" },
+  title: { default: "Kalmo", template: "%s · Kalmo" },
   description: "Calorie and macro tracking that learns your real energy expenditure.",
-  applicationName: "Trendline",
-  appleWebApp: { capable: true, title: "Trendline", statusBarStyle: "black-translucent" },
+  applicationName: "Kalmo",
+  appleWebApp: { capable: true, title: "Kalmo", statusBarStyle: "black-translucent" },
   formatDetection: { telephone: false },
+  // Next only writes the standard name; older iPhones look for this one.
+  other: { "apple-mobile-web-app-capable": "yes" },
 };
 
 export const viewport: Viewport = {

@@ -82,7 +82,7 @@ function Frame({ children }: { children: ReactNode }) {
         <div className={cn("mb-6 flex items-center gap-2", wide ? "justify-between pl-2" : "justify-center")}>
           {wide && (
             <span className="flex items-center gap-2.5 text-lg font-semibold">
-              <Logo className="size-7" /> Trendline
+              <Logo className="size-7" /> Kalmo
             </span>
           )}
           <Button

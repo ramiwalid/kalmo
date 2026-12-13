@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import secrets
+import threading
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
@@ -16,20 +17,23 @@ from app.models.tables import AuthSession, User
 COOKIE = "session"
 _N, _R, _P = 2**15, 8, 1
 _MAXMEM = 64 * 1024 * 1024
+# Each hash takes 32 MB, so a flood of sign-ins could exhaust a small server.
+_hashing = threading.BoundedSemaphore(2)
+
+
+def _scrypt(password: str, salt: bytes) -> bytes:
+    with _hashing:
+        return hashlib.scrypt(password.encode(), salt=salt, n=_N, r=_R, p=_P, maxmem=_MAXMEM)
 
 
 def hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
-    digest = hashlib.scrypt(password.encode(), salt=salt, n=_N, r=_R, p=_P, maxmem=_MAXMEM)
-    return f"{salt.hex()}${digest.hex()}"
+    return f"{salt.hex()}${_scrypt(password, salt).hex()}"
 
 
 def verify_password(password: str, stored: str) -> bool:
     salt, digest = stored.split("$")
-    candidate = hashlib.scrypt(
-        password.encode(), salt=bytes.fromhex(salt), n=_N, r=_R, p=_P, maxmem=_MAXMEM
-    )
-    return hmac.compare_digest(candidate.hex(), digest)
+    return hmac.compare_digest(_scrypt(password, bytes.fromhex(salt)).hex(), digest)
 
 
 # Verified against when the email is unknown, so both paths cost the same time.
@@ -56,7 +60,7 @@ def start_session(db: Session, user: User, response: Response) -> None:
         max_age=int(lifetime.total_seconds()),
         httponly=True,
         samesite="lax",
-        secure=settings.cookie_secure,
+        secure=settings.secure_cookies,
         path="/",
     )
 
@@ -67,7 +71,9 @@ def end_session(db: Session, token: str | None, response: Response) -> None:
         if row:
             db.delete(row)
             db.commit()
-    response.delete_cookie(COOKIE, path="/")
+    response.delete_cookie(
+        COOKIE, path="/", httponly=True, samesite="lax", secure=get_settings().secure_cookies
+    )
 
 
 def current_user(

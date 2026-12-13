@@ -24,6 +24,15 @@ from app.core.db import Base
 EMBEDDING_DIM = 384
 
 
+class RateLimit(Base):
+    """Uses of a limited action in the current window. Written by core/ratelimit.py."""
+
+    __tablename__ = "rate_limits"
+    key: Mapped[str] = mapped_column(Text, primary_key=True)
+    used: Mapped[int]
+    resets_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
 class User(Base):
     __tablename__ = "users"
 

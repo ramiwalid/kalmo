@@ -3,11 +3,12 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "Trendline: adaptive nutrition",
-    short_name: "Trendline",
+    name: "Kalmo: adaptive nutrition",
+    short_name: "Kalmo",
     description: "Calorie and macro tracking that learns your real energy expenditure.",
     start_url: "/",
     display: "standalone",
+    orientation: "portrait",
     background_color: "#09090b",
     theme_color: "#09090b",
     categories: ["health", "fitness", "food"],
