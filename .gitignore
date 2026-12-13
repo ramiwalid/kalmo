@@ -1,0 +1,19 @@
+.env
+.env.local
+.DS_Store
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+# node
+node_modules/
+.next/
+*.tsbuildinfo
+next-env.d.ts
+# datasets and model weights
+backend/data/
+test-results/
+playwright-report/

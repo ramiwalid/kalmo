@@ -1,0 +1,104 @@
+@import "tailwindcss";
+
+/* Dark only for now. Macro hues are validated for colour-blind separation on --card. */
+:root {
+  color-scheme: dark;
+  --background: #09090b;
+  --card: #18181b;
+  --raised: #212125;
+  --border: #27272a;
+  --input: #3f3f46;
+  --foreground: #fafafa;
+  --muted-foreground: #a1a1aa;
+  --primary: #818cf8;
+  --primary-strong: #4f46e5;
+  --protein: #10b981;
+  --carbs: #0284c7;
+  --fat: #d97706;
+  --over: #fbbf24;
+  --ring: #a5b4fc;
+  --dock: 24rem; /* chat panel on wide screens */
+  --nav-height: 4rem;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-card: var(--card);
+  --color-raised: var(--raised);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-primary: var(--primary);
+  --color-primary-strong: var(--primary-strong);
+  --color-protein: var(--protein);
+  --color-carbs: var(--carbs);
+  --color-fat: var(--fat);
+  --color-over: var(--over);
+  --color-ring: var(--ring);
+  --font-sans: var(--font-geist-sans);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  /* Everything is sized in rem, so the whole interface grows with the screen. */
+  html {
+    font-size: 100%;
+    @media (width >= 80rem) {
+      font-size: 106.25%;
+    }
+    @media (width >= 100rem) {
+      font-size: 112.5%;
+    }
+    @media (width >= 118rem) {
+      font-size: 125%;
+    }
+    @media (width >= 150rem) {
+      font-size: 150%;
+    }
+    background: var(--background);
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    color: var(--foreground);
+    font-family: var(--font-sans), system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    overscroll-behavior-y: none;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  [role="button"],
+  summary {
+    cursor: pointer;
+  }
+  /* iOS zooms into any field smaller than 16px. */
+  input,
+  select,
+  textarea {
+    font-size: max(16px, 1rem);
+  }
+  input[type="number"] {
+    appearance: textfield;
+  }
+  input::-webkit-outer-spin-button,
+  input::-webkit-inner-spin-button {
+    appearance: none;
+    margin: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

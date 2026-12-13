@@ -1,0 +1,163 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const left = async (page: Page) =>
+  Number(
+    (await page.getByRole("img", { name: /calories/ }).getAttribute("aria-label"))!
+      .match(/([\d,]+) of/)![1]
+      .replace(",", ""),
+  );
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Email").fill("demo@example.com");
+  await page.getByLabel("Password").fill("demo-password");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByText("Rolling week")).toBeVisible();
+});
+
+test("search, log, edit, delete and undo", async ({ page }) => {
+  const before = await left(page);
+  await page.getByRole("button", { name: "Log food" }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "Search" }).click();
+  await sheet.getByLabel("Search foods").fill("avocado");
+  await sheet
+    .getByRole("button", { name: /^Avocados, raw/ })
+    .first()
+    .click();
+  await sheet.getByLabel("Unit").selectOption("-1");
+  await sheet.getByLabel("Amount").fill("100");
+  await sheet.getByRole("button", { name: "Log 100 g" }).click();
+  await expect(sheet).toBeHidden();
+  await expect.poll(() => left(page)).toBe(before + 160);
+
+  await page.getByRole("button", { name: /Avocados.*100 g/ }).click();
+  await page.getByRole("dialog").getByLabel("Amount").fill("200");
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await expect.poll(() => left(page)).toBe(before + 320);
+
+  await page.getByRole("button", { name: /Avocados.*200 g/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await expect.poll(() => left(page)).toBe(before);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => left(page)).toBe(before + 320);
+
+  await page.waitForLoadState("networkidle");
+  await page.reload();
+  await expect.poll(() => left(page)).toBe(before + 320); // it reached the server
+});
+
+test("describing a meal asks about a big unknown, then logs it", async ({ page }) => {
+  const before = await left(page);
+  await page.goto("/log");
+  await page.getByLabel("What did you eat?").fill("8 oz chicken breast and a banana");
+  await page.getByRole("button", { name: "Send" }).click();
+  const options = page.getByRole("group", { name: /\?$/ }).getByRole("button");
+  await expect(options.first()).toBeVisible({ timeout: 25_000 }); // a live Claude reply takes seconds
+  await options.first().click();
+  await expect(options).toHaveCount(0);
+  const log = page.getByRole("button", { name: /^Log [\d,]+ kcal$/ });
+  const kcal = Number((await log.textContent())!.replace(/\D/g, ""));
+  await log.click();
+  await expect(page.getByText("Logged 2 items")).toBeVisible();
+  await page.getByRole("link", { name: "Today" }).click();
+  await expect.poll(async () => Math.abs((await left(page)) - before - kcal)).toBeLessThanOrEqual(2);
+});
+
+test("offline: the app opens, a meal logged offline survives a restart and syncs", async ({
+  page,
+  context,
+}) => {
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload(); // now controlled by the worker
+  await expect(page.getByText("Rolling week")).toBeVisible();
+  await page.waitForTimeout(1500); // let the cache reach IndexedDB
+  const before = await left(page);
+
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "Log food" }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "Quick" }).click();
+  await sheet.getByLabel("Calories").fill("321");
+  await sheet.getByRole("button", { name: "Log 321 kcal" }).click();
+  await expect.poll(() => left(page)).toBe(before + 321);
+  await expect(page.getByText(/Offline\. 1 change/)).toBeVisible();
+
+  await page.waitForTimeout(1500);
+  await page.reload();
+  await expect.poll(() => left(page)).toBe(before + 321);
+
+  await context.setOffline(false);
+  await expect(page.getByText(/Offline/)).toBeHidden();
+  await page.waitForLoadState("networkidle");
+  const saved = await page.evaluate(async () => {
+    const d = new Date();
+    const iso = [d.getFullYear(), d.getMonth() + 1, d.getDate()]
+      .map((x) => String(x).padStart(2, "0"))
+      .join("-");
+    const day = await (await fetch(`/api/days/${iso}`)).json();
+    return day.entries.filter((e: { kcal: number }) => e.kcal === 321).length;
+  });
+  expect(saved).toBe(1); // sent exactly once
+});
+
+test("an overshoot offers three ways back", async ({ page }) => {
+  await page.getByRole("button", { name: "Log food" }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "Quick" }).click();
+  await sheet.getByLabel("Calories").fill("2600");
+  await sheet.getByRole("button", { name: /^Log 2,600/ }).click();
+  await page.getByRole("button", { name: "See 3 options" }).click();
+  await expect(page.getByRole("radio")).toHaveCount(3);
+  await page.getByRole("radio", { name: /Even spread/ }).click();
+  await page.getByRole("button", { name: "Use even spread" }).click();
+  await expect(page.getByText("Even spread is on", { exact: true }).first()).toBeVisible();
+});
+
+test("the solver hits a custom target", async ({ page }) => {
+  await page.goto("/solver");
+  await page.getByRole("button", { name: "Custom" }).click();
+  for (const food of ["Chicken breast", "Rice", "Oil"]) {
+    await page.getByRole("checkbox", { name: new RegExp(`^${food}`) }).click();
+  }
+  await page.getByRole("button", { name: "Solve with 3 foods" }).click();
+  await expect(page.getByText("This hits your macros")).toBeVisible();
+});
+
+for (const path of ["/", "/log", "/trends", "/solver", "/settings"]) {
+  test(`${path} fits a small phone with touch-sized controls`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    const found = await page.evaluate(() => ({
+      overflow: document.documentElement.scrollWidth - innerWidth,
+      small: [...document.querySelectorAll("button, a, select, input, summary")]
+        .filter((e) => e.checkVisibility())
+        .map((e) => ({ name: e.getAttribute("aria-label") ?? e.textContent, box: e.getBoundingClientRect() }))
+        .filter(({ box }) => box.width && (box.height < 43.5 || box.width < 40))
+        .map(({ name, box }) => `${name} ${Math.round(box.width)}x${Math.round(box.height)}`),
+    }));
+    expect(found).toEqual({ overflow: 0, small: [] });
+  });
+}
+
+test.describe("desktop", () => {
+  test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false });
+
+  test("the chat is docked to the right edge and yesterday's meals are one click away", async ({ page }) => {
+    const chat = page.getByRole("complementary", { name: "Assistant" });
+    const box = (await chat.boundingBox())!;
+    expect(box.x + box.width).toBe(1440);
+    expect(box.height).toBe(900);
+
+    const before = await left(page);
+    const again = chat.getByRole("listitem").filter({ hasText: "Breakfast" });
+    const kcal = Number((await again.textContent())!.match(/([\d,]+) kcal/)![1].replace(",", ""));
+    await again.getByRole("button", { name: "Log breakfast again" }).click();
+    await expect.poll(async () => Math.abs((await left(page)) - before - kcal)).toBeLessThanOrEqual(2);
+    await page.waitForLoadState("networkidle");
+    await page.reload();
+    await expect.poll(async () => Math.abs((await left(page)) - before - kcal)).toBeLessThanOrEqual(2);
+  });
+});
