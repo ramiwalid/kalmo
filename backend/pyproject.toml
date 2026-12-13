@@ -57,6 +57,7 @@ ignore = ["B008"]
 "app/scripts/brands.py" = ["E501"]
 "app/services/nl_parser.py" = ["E501"]
 "app/services/agent.py" = ["E501"]
+"app/services/mail.py" = ["E501"]
 "tests/*" = ["E501"]
 
 [tool.mypy]

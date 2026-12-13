@@ -10,8 +10,8 @@ const left = async (page: Page) =>
 test.beforeEach(async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("Email").fill("demo@example.com");
-  await page.getByLabel("Password").fill("demo-password");
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByLabel("Password", { exact: true }).fill("demo-password");
+  await page.getByRole("button", { name: "Log in" }).click();
   await expect(page.getByText("Rolling week")).toBeVisible();
 });
 

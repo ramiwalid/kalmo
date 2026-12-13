@@ -47,7 +47,8 @@ class TestAccount:
         email = client.get("/api/me").json()["email"]
         bad = {"email": email, "password": "not the password"}
         assert client.post("/api/auth/login", json=bad).status_code == 401
-        assert client.post("/api/auth/register", json=bad).status_code == 409
+        again = bad | {"signup_code": "let-me-in"}
+        assert client.post("/api/auth/register", json=again).status_code == 409
         good = {"email": email.upper(), "password": "correct horse"}
         assert client.post("/api/auth/login", json=good).status_code == 200
 
@@ -110,7 +111,11 @@ class TestLog:
         client.cookies.clear()
         client.post(
             "/api/auth/register",
-            json={"email": f"{uuid.uuid4()}@example.com", "password": "another pass"},
+            json={
+                "email": f"{uuid.uuid4()}@example.com",
+                "password": "another pass",
+                "signup_code": "let-me-in",
+            },
         )
         client.put("/api/me/profile", json=PROFILE)
         assert client.delete(f"/api/log/{entry}").status_code == 404

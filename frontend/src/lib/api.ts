@@ -2,7 +2,6 @@ import type { components } from "./api-types";
 
 type S = components["schemas"];
 export type Me = S["Me"];
-export type Signup = S["SignupOut"];
 export type Registration = S["Registration"];
 export type Profile = S["ProfileOut"];
 export type ProfileIn = S["ProfileIn"];

@@ -58,7 +58,7 @@ export function SettingsScreen() {
             onClick={() => {
               if (pending) {
                 toast(
-                  `${pending} unsynced ${pending === 1 ? "change" : "changes"} would be lost. Reconnect, then sign out.`,
+                  `${pending} unsynced ${pending === 1 ? "change" : "changes"} would be lost. Reconnect, then log out.`,
                 );
                 return;
               }
@@ -70,7 +70,7 @@ export function SettingsScreen() {
               });
             }}
           >
-            Sign out
+            Log out
           </Button>
         </Card>
       </div>

@@ -8,11 +8,12 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import Cookie, Depends, HTTPException, Response
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.db import get_db
-from app.models.tables import AuthSession, User
+from app.models.tables import AuthSession, PasswordReset, User
 
 COOKIE = "session"
 _N, _R, _P = 2**15, 8, 1
@@ -74,6 +75,34 @@ def end_session(db: Session, token: str | None, response: Response) -> None:
     response.delete_cookie(
         COOKIE, path="/", httponly=True, samesite="lax", secure=get_settings().secure_cookies
     )
+
+
+RESET_MINUTES = 60
+
+
+def create_reset_token(db: Session, user: User) -> str:
+    """A new link replaces any earlier one."""
+    db.execute(delete(PasswordReset).where(PasswordReset.user_id == user.id))
+    token = secrets.token_urlsafe(32)
+    expires = datetime.now(UTC) + timedelta(minutes=RESET_MINUTES)
+    db.add(PasswordReset(token_hash=_token_hash(token), user_id=user.id, expires_at=expires))
+    db.commit()
+    return token
+
+
+def reset_password(db: Session, token: str, password: str) -> User | None:
+    """Use up the token, change the password and sign out every device."""
+    row = db.execute(
+        delete(PasswordReset)
+        .where(PasswordReset.token_hash == _token_hash(token))
+        .returning(PasswordReset.user_id, PasswordReset.expires_at)
+    ).one_or_none()
+    user = db.get(User, row.user_id) if row and row.expires_at > datetime.now(UTC) else None
+    if user:
+        user.password_hash = hash_password(password)
+        db.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
+    db.commit()
+    return user
 
 
 def current_user(

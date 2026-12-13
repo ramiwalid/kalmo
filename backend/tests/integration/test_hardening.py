@@ -10,14 +10,16 @@ from app.core.config import get_settings
 from app.core.db import get_db
 from app.models.schemas import AssistantOut
 from app.services import agent
+from tests.integration.conftest import PROFILE
 
 PUBLIC = {
     ("GET", "/health"),
     ("GET", "/api/health"),
-    ("GET", "/api/auth/signup"),
     ("POST", "/api/auth/register"),
     ("POST", "/api/auth/login"),
     ("POST", "/api/auth/logout"),
+    ("POST", "/api/auth/forgot"),
+    ("POST", "/api/auth/reset"),
 }
 
 
@@ -69,32 +71,41 @@ def test_only_listed_origins_may_read_answers(client: TestClient) -> None:
 
 
 class TestSignUp:
-    def register(self, c: TestClient, email: str, code: str | None = None) -> int:
-        body = {"email": email, "password": "correct horse", "signup_code": code}
-        return c.post("/api/auth/register", json=body).status_code
+    def register(self, c: TestClient, email: str, code: str | None = "let-me-in") -> int:
+        body = {"email": email, "password": "correct horse"}
+        return c.post(
+            "/api/auth/register", json=body if code is None else body | {"signup_code": code}
+        ).status_code
 
-    def test_closed_in_production_without_a_code(
+    def test_needs_the_right_code(self, client: TestClient) -> None:
+        assert self.register(client, "code@example.com", None) == 422
+        assert self.register(client, "code@example.com", "") == 422
+        assert self.register(client, "code@example.com", "guess") == 403
+        assert self.register(client, "code@example.com", " let-me-in ") == 201
+
+    def test_login_does_not_need_the_code(self, client: TestClient) -> None:
+        assert self.register(client, "plain@example.com") == 201
+        body = {"email": "plain@example.com", "password": "correct horse"}
+        assert client.post("/api/auth/login", json=body).status_code == 200
+
+    def test_production_refuses_everyone_until_a_code_is_set(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(get_settings(), "signup_code", None)
+        assert self.register(client, "dev@example.com", "anything") == 201  # development
+        monkeypatch.setattr(get_settings(), "environment", "production")
+        assert self.register(client, "early@example.com", "anything") == 503
+
+    def test_guessing_the_code_runs_out_of_tries(self, client: TestClient) -> None:
+        answers = [self.register(client, "guess@example.com", f"try {i}") for i in range(21)]
+        assert answers == [403] * 20 + [429]
+
+    def test_one_machine_cannot_make_endless_accounts(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(get_settings(), "environment", "production")
-        assert client.get("/api/auth/signup").json() == {"open": False, "code_required": False}
-        assert self.register(client, "closed@example.com") == 403
-
-    def test_needs_the_code_when_one_is_set(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(get_settings(), "signup_code", "let-me-in")
-        assert client.get("/api/auth/signup").json() == {"open": True, "code_required": True}
-        assert self.register(client, "code@example.com") == 403
-        assert self.register(client, "code@example.com", "guess") == 403
-        assert self.register(client, "code@example.com", "let-me-in") == 201
-
-    def test_guessing_the_code_runs_out_of_tries(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(get_settings(), "signup_code", "let-me-in")
-        answers = [self.register(client, "guess@example.com", str(i)) for i in range(21)]
-        assert answers == [403] * 20 + [429]
+        answers = [self.register(client, f"many{i}@example.com") for i in range(11)]
+        assert answers == [201] * 10 + [429]
 
     def test_the_session_cookie_is_secure_in_production(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
@@ -144,3 +155,20 @@ class TestAssistantLimits:
         assert [self.say(client)[1]["mode"] for _ in range(3)] == ["claude", "claude", "rules"]
         assert "used up" in str(self.say(client, "200 g white rice, cooked")[1]["reply"])
         assert len(calls) == 2
+
+    def test_all_accounts_together_have_a_ceiling(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(agent, "claude_enabled", lambda: True)
+        monkeypatch.setattr(agent, "_client", lambda: None)
+        monkeypatch.setattr(
+            agent, "with_claude", lambda *_: AssistantOut(mode="claude", reply="ok", draft=[])
+        )
+        monkeypatch.setattr(get_settings(), "assistant_per_day_total", 2)
+        assert self.say(client)[1]["mode"] == "claude"
+        body = {"email": "ceiling@example.com", "password": "correct horse"}
+        client.post(
+            "/api/auth/register", json=body | {"signup_code": "let-me-in"}
+        )  # now signed in as someone else
+        client.put("/api/me/profile", json=PROFILE)
+        assert [self.say(client)[1]["mode"] for _ in range(2)] == ["claude", "rules"]

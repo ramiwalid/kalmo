@@ -48,12 +48,16 @@ class Credentials(BaseModel):
 
 
 class Registration(Credentials):
-    signup_code: str | None = Field(default=None, max_length=200)
+    signup_code: str = Field(min_length=1, max_length=200)
 
 
-class SignupOut(BaseModel):
-    open: bool
-    code_required: bool
+class ForgotPassword(BaseModel):
+    email: EmailStr
+
+
+class ResetPassword(BaseModel):
+    token: str = Field(max_length=200)
+    password: str = Field(min_length=8, max_length=200)
 
 
 class ProfileFields(BaseModel):

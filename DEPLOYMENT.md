@@ -40,9 +40,11 @@ is duplicated, and your logs and food ids are kept.
 |---|---|
 | `DATABASE_URL` | the Neon string **with** `-pooler` |
 | `DATABASE_URL_UNPOOLED` | the Neon string **without** it (used for migrations) |
-| `SIGNUP_CODE` | a secret you make up, e.g. from `openssl rand -hex 8` |
+| `SIGNUP_CODE` | a code you choose; people must enter it to create an account |
 | `ANTHROPIC_API_KEY` | your Claude key |
 | `VERCEL_SUPPORT_LARGE_FUNCTIONS` | `1` (the API is big: it carries the search model and the solver) |
+| `RESEND_API_KEY` | your Resend key, for password reset emails (next section) |
+| `EMAIL_FROM` | `Kalmo <hello@yourdomain.com>`, once the domain is verified in Resend |
 
 3. Deploy, then open `https://<your project>.vercel.app/api/health`. It should say `{"status":"ok"}`.
 4. Buy or add your domain under **Domains**. Choose either `yourdomain.com` or `www` as the main one and
@@ -50,12 +52,26 @@ is duplicated, and your logs and food ids are kept.
 
 Don't set `NEXT_PUBLIC_API_URL` or `CORS_ORIGINS`. The site and the API share a domain.
 
-## 3. First use
+## 3. Password reset emails (Resend)
+
+1. Make an account at [resend.com](https://resend.com) and create an API key with sending access. Add
+   it in Vercel as `RESEND_API_KEY` and redeploy.
+2. Until you verify a domain, Resend only delivers to the address you signed up to Resend with. That
+   is enough to reset your own password.
+3. For everyone else: add your domain in Resend, copy the DNS records it shows into Vercel (Domains >
+   your domain > DNS records), wait until it says verified, then set `EMAIL_FROM` and redeploy.
+
+Links in emails point to the project's main domain, which Vercel provides. If they're wrong, set
+`APP_URL` to `https://yourdomain.com`. If emails fail, the API's log in Vercel says why.
+
+## 4. First use
 
 1. Open your domain, choose **Create an account**, and enter your `SIGNUP_CODE`.
 2. On your phone: Share > **Add to Home Screen** (Safari), or menu > **Install app** (Chrome).
-3. Delete `SIGNUP_CODE` in Vercel and redeploy, to close sign-up. Set it again to invite someone.
-4. Set a monthly spend limit in the Claude Console.
+3. Set a monthly spend limit in the Claude Console.
+
+Share the code with anyone you want to let in. Changing it in Vercel (then redeploying) stops new
+sign-ups with the old one; existing accounts are unaffected and log in with email and password.
 
 Your local account and demo data stay on your computer; the live app starts empty.
 
@@ -67,8 +83,9 @@ Your local account and demo data stay on your computer; the live app starts empt
   locally before pushing. The old version keeps running during the deploy, so add columns first and
   remove old ones in a later push.
 - **After a quiet spell** the first request is slower, while Vercel starts the API and Neon wakes up.
-- **Claude limits:** 12 messages a minute and 100 a day per account, then the built-in parser takes
-  over. Change them with `ASSISTANT_PER_MINUTE` and `ASSISTANT_PER_DAY`.
-- **Before inviting others:** there is no password reset, email verification or account deletion yet.
+- **Claude limits:** 12 messages a minute and 100 a day per account, and 300 a day for all accounts
+  together. Past those the built-in parser takes over. Change them with `ASSISTANT_PER_MINUTE`,
+  `ASSISTANT_PER_DAY` and `ASSISTANT_PER_DAY_TOTAL`.
+- **Not built yet:** checking that a new account's email is real, and deleting an account.
 - **If you outgrow this:** `backend/Dockerfile` runs the API on any container host. Then set
   `NEXT_PUBLIC_API_URL` to its address for the site, so `/api` is still served from your own domain.

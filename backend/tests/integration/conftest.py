@@ -219,7 +219,11 @@ def client(offline_embeddings: None) -> Iterator[TestClient]:
     with TestClient(app) as c:
         r = c.post(
             "/api/auth/register",
-            json={"email": f"u{_count}@example.com", "password": "correct horse"},
+            json={
+                "email": f"u{_count}@example.com",
+                "password": "correct horse",
+                "signup_code": "let-me-in",
+            },
         )
         assert r.status_code == 201, r.text
         r = c.put("/api/me/profile", json=PROFILE)

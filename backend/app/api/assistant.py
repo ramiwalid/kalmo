@@ -17,6 +17,9 @@ def message(data: AssistantIn, user: CurrentUser, db: DB) -> AssistantOut:
     assistant_burst.require(
         db, key, settings.assistant_per_minute, "That's a lot of messages at once. Wait a minute."
     )
-    if agent.claude_enabled() and not assistant_daily.add(db, key, settings.assistant_per_day):
+    if agent.claude_enabled() and not (
+        assistant_daily.add(db, key, settings.assistant_per_day)
+        and assistant_daily.add(db, "everyone", settings.assistant_per_day_total)
+    ):
         return agent.over_daily_limit(ledger, data.text)
     return agent.respond(ledger, data.text, data.history)

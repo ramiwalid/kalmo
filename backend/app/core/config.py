@@ -9,13 +9,18 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 
 
+def _default_app_url() -> str:
+    domain = os.environ.get("VERCEL_PROJECT_PRODUCTION_URL")
+    return f"https://{domain}" if domain else "http://localhost:3000"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=(BACKEND_DIR.parent / ".env", BACKEND_DIR / ".env"), extra="ignore"
     )
 
-    # "production" turns on Secure cookies, hides the API docs and closes open sign-up.
-    # Vercel sets VERCEL, so a deployment is never open by accident.
+    # "production" turns on Secure cookies, hides the API docs and limits sign-ups.
+    # It is the default on Vercel, which sets VERCEL.
     environment: Literal["development", "production"] = Field(
         default_factory=lambda: "production" if os.environ.get("VERCEL") else "development"
     )
@@ -30,8 +35,16 @@ class Settings(BaseSettings):
     # Comma-separated origins whose pages may call this API directly from the browser. The app's
     # own pages don't need it: they call /api on their own domain.
     cors_origins: str = ""
-    # New accounts need this code. Without one, production accepts no new accounts at all.
+    # People need this code to create an account. Until it is set, production refuses new accounts
+    # and development accepts any code.
     signup_code: str | None = None
+
+    # Where the site lives, for links in emails. Vercel provides the project's main domain.
+    app_url: str = Field(default_factory=_default_app_url)
+    # Password reset emails go out through Resend. Its shared sender only delivers to the Resend
+    # account's own address; to reach everyone, verify a domain and set email_from.
+    resend_api_key: str | None = None
+    email_from: str = "Kalmo <onboarding@resend.dev>"
 
     # auto: Claude if anthropic_api_key is set, the rule-based parser otherwise.
     # claude: always, with whatever credentials the SDK finds (e.g. `ant auth login`).
@@ -44,6 +57,8 @@ class Settings(BaseSettings):
     # Per account. Past the daily limit, messages go to the rule-based parser until it resets.
     assistant_per_minute: int = 12
     assistant_per_day: int = 100
+    # Across all accounts, which bounds the Claude bill however many people sign up.
+    assistant_per_day_total: int = 300
 
     session_days: int = 90
     cookie_secure: bool | None = None  # default: on in production
@@ -57,7 +72,7 @@ class Settings(BaseSettings):
             return f"postgresql+psycopg{sep}{rest}"
         return v or None
 
-    @field_validator("signup_code")
+    @field_validator("signup_code", "resend_api_key")
     @classmethod
     def blank_is_unset(cls, v: str | None) -> str | None:
         return (v or "").strip() or None

@@ -94,11 +94,35 @@
   }
 }
 
+/* The picture on the signed-out pages draws itself once: weigh-ins first, then the trend. */
+.auth-line {
+  stroke-dasharray: 1;
+  animation: auth-draw 1.4s 0.35s cubic-bezier(0.4, 0, 0.2, 1) backwards;
+}
+.auth-dot,
+.auth-fade {
+  animation: auth-appear 0.5s backwards;
+}
+.auth-fade {
+  animation-delay: 1.3s;
+}
+@keyframes auth-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes auth-appear {
+  from {
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
   ::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     transition-duration: 0.01ms !important;
   }
 }
