@@ -27,6 +27,8 @@ from pathlib import Path
 
 from sqlalchemy import delete, select, text
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.db import SessionLocal, engine
@@ -247,41 +249,69 @@ def load(rows: list[Row]) -> None:
     print(f"  {len(records):,} of {len(rows):,} rows have usable nutrition data", flush=True)
     by_id = {r.fdc_id: r for r in rows if r.fdc_id in records}
     started, done = time.time(), 0
-    with SessionLocal() as db:
-        for chunk in chunks(list(records.values()), 2000):
-            texts = [f"{r['brand'] or ''} {r['description']}".strip() for r in chunk]
-            for rec, vec in zip(chunk, embed_documents(texts), strict=True):
-                rec["embedding"] = vec
-            stmt = insert(Food).values(chunk)
-            updates = {c: stmt.excluded[c] for c in chunk[0] if c != "fdc_id"}
-            db.execute(stmt.on_conflict_do_update(index_elements=["fdc_id"], set_=updates))
-            ids = defaultdict(
-                int,
-                db.execute(
-                    select(Food.fdc_id, Food.id).where(
-                        Food.fdc_id.in_([r["fdc_id"] for r in chunk])
-                    )
-                ).all(),
-            )
-            db.execute(delete(FoodPortion).where(FoodPortion.food_id.in_(ids.values())))
-            new = [
-                {"food_id": food_id, "seq": i, "label": label, "grams": grams}
-                for fdc, food_id in ids.items()
-                for i, (label, grams) in enumerate(by_id[fdc or 0].portions)
-            ]
-            if new:
-                db.execute(insert(FoodPortion), new)
-            db.execute(delete(FoodBarcode).where(FoodBarcode.food_id.in_(ids.values())))
-            codes = [
-                {"code": code, "food_id": food_id}
-                for fdc, food_id in ids.items()
-                for code in by_id[fdc or 0].barcodes
-            ]
-            if codes:
-                db.execute(insert(FoodBarcode).on_conflict_do_nothing(), codes)
-            db.commit()
-            done += len(chunk)
-            print(f"  {done:,}/{len(records):,} ({time.time() - started:.0f}s)", flush=True)
+    for chunk in chunks(list(records.values()), 2000):
+        # A home connection to a hosted database drops now and then over a long run: start the
+        # chunk again on a fresh connection. Each chunk is one transaction, so nothing is half-done.
+        for attempt in range(6):
+            try:
+                with SessionLocal() as db:
+                    store(db, chunk, by_id)
+                break
+            except OperationalError as e:
+                if attempt == 5:
+                    raise
+                print(f"  connection lost ({type(e.orig).__name__}), retrying", flush=True)
+                engine.dispose()
+                time.sleep(10 * 2**attempt)
+        done += len(chunk)
+        print(f"  {done:,}/{len(records):,} ({time.time() - started:.0f}s)", flush=True)
+
+
+def store(db: Session, chunk: list[Record], by_id: dict[int, Row]) -> None:
+    text_of = {r["fdc_id"]: f"{r['brand'] or ''} {r['description']}".strip() for r in chunk}
+    # Embeddings are most of a run's time. A food already stored under the same words keeps its
+    # own, so a second run (or one resuming after an interruption) only embeds what changed.
+    stored = db.execute(
+        select(Food.fdc_id, Food.brand, Food.description, Food.embedding).where(
+            Food.fdc_id.in_(list(text_of)), Food.embedding.is_not(None)
+        )
+    ).all()
+    by_fdc = {r["fdc_id"]: r for r in chunk}
+    for fdc, brand, description, vec in stored:
+        rec = by_fdc[fdc]
+        if "embedding" not in rec and f"{brand or ''} {description}".strip() == text_of[fdc]:
+            rec["embedding"] = vec
+    missing = [r for r in chunk if "embedding" not in r]
+    for rec, vec in zip(
+        missing, embed_documents([text_of[r["fdc_id"]] for r in missing]), strict=True
+    ):
+        rec["embedding"] = vec
+    stmt = insert(Food).values(chunk)
+    updates = {c: stmt.excluded[c] for c in chunk[0] if c != "fdc_id"}
+    db.execute(stmt.on_conflict_do_update(index_elements=["fdc_id"], set_=updates))
+    ids = defaultdict(
+        int,
+        db.execute(
+            select(Food.fdc_id, Food.id).where(Food.fdc_id.in_([r["fdc_id"] for r in chunk]))
+        ).all(),
+    )
+    db.execute(delete(FoodPortion).where(FoodPortion.food_id.in_(ids.values())))
+    new = [
+        {"food_id": food_id, "seq": i, "label": label, "grams": grams}
+        for fdc, food_id in ids.items()
+        for i, (label, grams) in enumerate(by_id[fdc or 0].portions)
+    ]
+    if new:
+        db.execute(insert(FoodPortion), new)
+    db.execute(delete(FoodBarcode).where(FoodBarcode.food_id.in_(ids.values())))
+    codes = [
+        {"code": code, "food_id": food_id}
+        for fdc, food_id in ids.items()
+        for code in by_id[fdc or 0].barcodes
+    ]
+    if codes:
+        db.execute(insert(FoodBarcode).on_conflict_do_nothing(), codes)
+    db.commit()
 
 
 def main() -> None:
@@ -302,6 +332,7 @@ def main() -> None:
         load(branded_foods(fetch(BRANDED, folder)))
     with SessionLocal() as db:
         db.execute(text("ANALYZE foods"))
+        db.execute(text("REFRESH MATERIALIZED VIEW CONCURRENTLY food_words"))
         db.commit()
 
 

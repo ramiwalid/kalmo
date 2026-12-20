@@ -19,12 +19,8 @@ _vocabulary: Counter[str] = Counter()
 
 def _load(db: Session) -> Counter[str]:
     if not _vocabulary:
-        rows = db.execute(
-            text("""SELECT word, count(*) AS n
-                    FROM foods, unnest(string_to_array(search_text, ' ')) word
-                    WHERE owner_id IS NULL AND length(word) >= 4 AND word !~ '[0-9%]'
-                    GROUP BY word""")
-        )
+        # Precomputed (migration 0006, refreshed by ingest_usda): counting live took 3 s.
+        rows = db.execute(text("SELECT word, n FROM food_words"))
         _vocabulary.update({r.word: int(r.n) for r in rows})
     return _vocabulary
 

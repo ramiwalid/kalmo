@@ -121,8 +121,9 @@ class CheckIn(Base):
 class Food(Base):
     """Two tiers. Generic foods, popular brands, scans and the user's own are searched by words and
     by meaning. The long tail of branded foods (store brands, small bakeries: most of the rows)
-    is only reached by its words, through an index that returns the closest few directly, so
-    a common word like "bread" stays fast and generic foods aren't crowded out."""
+    is only reached by its words: whole words for a phrase, and for a single word or a typo an
+    index that returns the closest few directly, so a common word like "bread" stays fast and
+    generic foods aren't crowded out."""
 
     __tablename__ = "foods"
     __table_args__ = (
@@ -133,6 +134,12 @@ class Food(Base):
             postgresql_using="gin",
             postgresql_ops={"search_text": "gin_trgm_ops"},
             postgresql_where=text("NOT long_tail"),
+        ),
+        Index(
+            "ix_foods_long_tail_words",
+            text("to_tsvector('simple'::regconfig, search_text)"),
+            postgresql_using="gin",
+            postgresql_where=text("long_tail"),
         ),
         Index(
             "ix_foods_long_tail_trgm",

@@ -23,6 +23,10 @@ from app.services.text import normalize, prep_state, strip_methods, tokens
 
 CANDIDATES = 80
 LONG_TAIL_CANDIDATES = 40
+# Enough foods with every word and a close meaning that store brands couldn't rank above them.
+# Words alone aren't enough: "iced latte" is in a matcha protein powder.
+COVERED = 5
+COVERED_COSINE = 0.8
 
 # Everyday words -> the words USDA uses. Applied to the query only.
 _SYNONYMS: list[tuple[str, str]] = [
@@ -105,8 +109,18 @@ def _lexical(words: list[str]) -> str:
 _SEMANTIC = f"""
     SELECT {_COLUMNS} FROM foods f WHERE {_VISIBLE}
     ORDER BY f.embedding <=> CAST(:vec AS halfvec) LIMIT {CANDIDATES}"""
-# The GiST index hands back the nearest rows by word similarity without scoring every match,
-# which matters when 30,000 long-tail rows contain "bread".
+# The long tail: a phrase goes by whole words, which intersect in a few index pages. A single
+# word or a typo goes to the GiST index, which hands back the nearest rows by word similarity
+# without scoring every match ("bread" is in 30,000 of them). For a phrase it reads most of the
+# index, up to a second on Neon, so it's kept for words no food spells that way.
+_LONG_TAIL_WORDS = f"""
+    WITH hits AS (
+        SELECT f.id, f.search_text FROM foods f
+        WHERE f.long_tail
+          AND to_tsvector('simple', f.search_text) @@ plainto_tsquery('simple', :whole)
+        LIMIT 400),
+    best AS (SELECT id FROM hits ORDER BY length(search_text) LIMIT {LONG_TAIL_CANDIDATES})
+    SELECT {_COLUMNS} FROM foods f JOIN best USING (id)"""
 _LONG_TAIL = f"""
     WITH near AS (
         SELECT f.id FROM foods f WHERE f.long_tail AND f.search_text %> :whole
@@ -133,7 +147,6 @@ def _candidates(
     db.execute(text("SET LOCAL pg_trgm.word_similarity_threshold = 0.45"))
     db.execute(text(f"SET LOCAL hnsw.ef_search = {CANDIDATES}"))
     rows = list(db.execute(text(_SEMANTIC), params))
-    rows += db.execute(text(_LONG_TAIL), params)
     # Need every word first. If that finds too little, drop the most common word and retry:
     # an OR would scan thousands of "protein" rows to find one "kirkland".
     active, found = words, 0
@@ -148,6 +161,17 @@ def _candidates(
         params |= {f"t{i}": w for i, w in enumerate(active)}
     if staple:
         rows += db.execute(text(_STAPLE), params)
+    wanted = set(words)
+    covered = sum(
+        wanted <= set(r.search_text.split()) and r.cosine >= COVERED_COSINE
+        for r in {r.id: r for r in rows}.values()
+    )
+    if len(words) == 1:
+        rows += db.execute(text(_LONG_TAIL), params)
+    elif covered < COVERED:
+        rows += db.execute(text(_LONG_TAIL_WORDS), params)
+        if any(len(w) >= 4 and not spelling.frequency(db, w) for w in words):
+            rows += db.execute(text(_LONG_TAIL), params)
     return list({r.id: r for r in rows}.values())
 
 

@@ -185,6 +185,8 @@ def database() -> Iterator[None]:
                 )
             )
         db.commit()
+        db.execute(text("REFRESH MATERIALIZED VIEW food_words"))
+        db.commit()
     yield
 
 
