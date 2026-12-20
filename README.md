@@ -4,11 +4,13 @@ A calorie and macro tracker that learns your real energy expenditure from what y
 It is one web app for phones and desktops: on a phone, install it from the browser's
 "Add to Home Screen".
 
-- **Today**: macros left, rolling 7-day balance, and three ways to balance out a big day
-- **Log**: describe a meal in your own words (typed or spoken), search 42,000 USDA foods, reuse saved
-  meals, or enter calories directly. Works offline and syncs later.
+- **Today**: macros left, rolling 7-day balance, three ways to balance out a big day, and a daily
+  supplement checklist
+- **Log**: describe a meal in your own words (typed or spoken), search 535,000 USDA foods, scan a
+  barcode, reuse saved meals, or enter calories directly. Works offline and syncs later.
 - **Trends**: trend weight, adaptive expenditure, weekly target check-in, eating patterns
 - **Solver**: exact portions of what's in your kitchen to hit your remaining macros
+- **Settings**: calculated or your own fixed targets, net or total carbs, supplements
 
 ## Run it
 
@@ -22,7 +24,7 @@ cd backend
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 alembic upgrade head
-python -m app.scripts.ingest_usda     # downloads ~460 MB, takes about 7 minutes
+python -m app.scripts.ingest_usda     # downloads ~460 MB, takes about 25 minutes
 python -m app.scripts.seed_demo       # optional: demo@example.com / demo-password
 cd ../frontend && npm install
 ```

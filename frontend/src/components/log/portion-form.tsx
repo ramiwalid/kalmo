@@ -3,18 +3,20 @@
 import { ArrowLeft } from "lucide-react";
 import { useState } from "react";
 import type { Food, Macros, Meal } from "@/lib/api";
-import { foodName, MEAL_LABEL, MEALS, n0, previewMacros } from "@/lib/format";
+import { carbLabel, carbsOf, foodName, MEAL_LABEL, MEALS, n0, previewMacros, servingOf } from "@/lib/format";
+import { useNetCarbs } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
 import { Field, NumberInput, Select } from "../ui/field";
 
 export function MacroLine({ m }: { m: Macros }) {
+  const net = useNetCarbs();
   return (
     <dl className="grid grid-cols-4 gap-2 rounded-2xl border bg-background/60 p-3 text-center">
       {[
         ["Calories", n0(m.kcal), "bg-primary"],
         ["Protein", `${n0(m.protein_g)} g`, "bg-protein"],
-        ["Carbs", `${n0(m.carb_g)} g`, "bg-carbs"],
+        [carbLabel(net), `${n0(carbsOf(m, net))} g`, "bg-carbs"],
         ["Fat", `${n0(m.fat_g)} g`, "bg-fat"],
       ].map(([label, value, dot]) => (
         <div key={label} className="flex flex-col-reverse">
@@ -57,8 +59,8 @@ export function PortionForm({
   onBack: () => void;
   onSubmit: (grams: number) => void;
 }) {
-  // Start from one natural portion when the food has one, otherwise 100 g.
-  const natural = food.portions.findIndex((p) => !/^(oz|lb|g)$/.test(p.label));
+  // Start from the label's serving when the food has one, otherwise 100 g.
+  const natural = servingOf(food).index;
   const [unit, setUnit] = useState(natural);
   const [amount, setAmount] = useState(natural >= 0 ? "1" : "100");
   const grams = Number(amount || 0) * (unit >= 0 ? food.portions[unit].grams : 1);

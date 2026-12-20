@@ -397,7 +397,10 @@ function DraftRow({
                     className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg px-2 text-left text-sm hover:bg-raised"
                   >
                     <span className="truncate">{foodName(a.description, a.brand)}</span>
-                    <span className="shrink-0 text-muted-foreground">{n0(a.kcal)} kcal/100 g</span>
+                    {/* What picking it would log: the same amount, this food. */}
+                    <span className="shrink-0 text-muted-foreground">
+                      {n0((a.kcal * (item.grams || 100)) / 100)} kcal
+                    </span>
                   </button>
                 </li>
               ))}

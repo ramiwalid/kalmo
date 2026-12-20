@@ -211,9 +211,12 @@ def status_reply(toolbox: Toolbox) -> str:
             f"You're {-left.kcal:,.0f} kcal past today's target of {day.target.kcal:,.0f}. "
             "The Today tab has ways to balance it out."
         )
+    carbs, label = (
+        (left.carb_g - left.fiber_g, "net carbs") if day.net_carbs else (left.carb_g, "carbs")
+    )
     return (
         f"{left.kcal:,.0f} kcal left today: {max(0, left.protein_g):.0f} g protein, "
-        f"{max(0, left.carb_g):.0f} g carbs, {max(0, left.fat_g):.0f} g fat."
+        f"{max(0, carbs):.0f} g {label}, {max(0, left.fat_g):.0f} g fat."
     )
 
 

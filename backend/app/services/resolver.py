@@ -65,7 +65,9 @@ class Resolved:
 
 
 def per_100g(food: Food) -> Macros:
-    return Macros(food.kcal, food.protein_g, food.carb_g, food.fat_g)
+    # Some labels list more fibre than carbohydrate; fibre is part of it, so cap it there.
+    fiber = min(food.fiber_g or 0.0, food.carb_g)
+    return Macros(food.kcal, food.protein_g, food.carb_g, food.fat_g, fiber)
 
 
 def macros_of(food: Food, grams: float) -> Macros:

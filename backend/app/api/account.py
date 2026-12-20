@@ -14,9 +14,11 @@ from app.models.schemas import (
     Credentials,
     ForgotPassword,
     Me,
+    PreferencesIn,
     ProfileIn,
     Registration,
     ResetPassword,
+    TargetsIn,
 )
 from app.models.tables import User
 from app.services import ledger, mail
@@ -110,4 +112,25 @@ def me(user: CurrentUser) -> Me:
 @router.put("/me/profile")
 def put_profile(data: ProfileIn, user: CurrentUser, db: DB) -> Me:
     ledger.save_profile(db, user, data)
+    return Me.model_validate(user)
+
+
+@router.put("/me/targets")
+def put_targets(data: TargetsIn, user: CurrentUser, db: DB) -> Me:
+    """Custom targets hold every day until changed; auto goes back to the profile's."""
+    book = ledger.Ledger.of(db, user)
+    if data.mode == "custom":
+        assert data.protein_g is not None and data.carb_g is not None and data.fat_g is not None
+        book.set_custom_target(data.protein_g, data.carb_g, data.fat_g)
+    else:
+        book.use_calculated_targets()
+    db.commit()
+    return Me.model_validate(user)
+
+
+@router.patch("/me/preferences")
+def patch_preferences(data: PreferencesIn, user: CurrentUser, db: DB) -> Me:
+    book = ledger.Ledger.of(db, user)
+    book.profile.net_carbs = data.net_carbs
+    db.commit()
     return Me.model_validate(user)

@@ -24,11 +24,11 @@ PUBLIC = {
 
 
 def test_every_other_route_needs_a_session(client: TestClient) -> None:
-    from app.api import account, assistant, foods, log, progress, solver
+    from app.api import account, assistant, foods, log, progress, solver, supplements
 
     client.cookies.clear()
     checked = 0
-    for module in (account, assistant, foods, log, progress, solver):
+    for module in (account, assistant, foods, log, progress, solver, supplements):
         for route in module.router.routes:
             assert isinstance(route, APIRoute)
             for method in route.methods:

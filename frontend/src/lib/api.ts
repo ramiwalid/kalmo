@@ -26,6 +26,10 @@ export type CustomFoodIn = S["CustomFoodIn"];
 export type AssistantIn = S["AssistantIn"];
 export type AssistantReply = S["AssistantOut"];
 export type DraftItem = S["DraftItem"];
+export type Supplement = S["SupplementOut"];
+export type SupplementIn = S["SupplementIn"];
+export type TargetsIn = S["TargetsIn"];
+export type Portion = S["PortionOut"];
 
 export class ApiError extends Error {
   constructor(

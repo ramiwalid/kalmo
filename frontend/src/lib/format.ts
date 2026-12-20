@@ -1,4 +1,4 @@
-import type { Food, Macros, Meal, Strategy } from "./api";
+import type { Food, Macros, Meal, Portion, Strategy } from "./api";
 
 const whole = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const tenth = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
@@ -61,6 +61,7 @@ export function previewMacros(food: Food, grams: number): Macros {
     protein_g: food.protein_g * k,
     carb_g: food.carb_g * k,
     fat_g: food.fat_g * k,
+    fiber_g: Math.min(food.fiber_g ?? 0, food.carb_g) * k,
   };
 }
 export const sumMacros = (all: Macros[]): Macros =>
@@ -70,9 +71,28 @@ export const sumMacros = (all: Macros[]): Macros =>
       protein_g: a.protein_g + b.protein_g,
       carb_g: a.carb_g + b.carb_g,
       fat_g: a.fat_g + b.fat_g,
+      fiber_g: (a.fiber_g ?? 0) + (b.fiber_g ?? 0),
     }),
-    { kcal: 0, protein_g: 0, carb_g: 0, fat_g: 0 },
+    { kcal: 0, protein_g: 0, carb_g: 0, fat_g: 0, fiber_g: 0 },
   );
+
+/** Carbs as the user counts them: with net carbs on, fibre is left out. */
+export const carbsOf = (m: Pick<Macros, "carb_g" | "fiber_g">, net: boolean) =>
+  net ? m.carb_g - (m.fiber_g ?? 0) : m.carb_g;
+export const carbLabel = (net: boolean) => (net ? "Net carbs" : "Carbs");
+
+const WEIGHT_ONLY = /^(oz|lb|g|grams?)$/i;
+
+/** The serving the label gives (or the first household measure), else 100 g. */
+export function servingOf(food: Food): Portion & { index: number } {
+  const index = food.portions.findIndex((p) => !WEIGHT_ONLY.test(p.label.trim()));
+  return index >= 0 ? { ...food.portions[index], index } : { label: "100 g", grams: 100, index: -1 };
+}
+
+/** "1 serving (2 slices) · 56 g", "1 cup · 158 g", "100 g". */
+export function servingText(s: Portion & { index: number }): string {
+  return s.index < 0 ? s.label : `1 ${s.label} · ${n0(s.grams)} g`;
+}
 
 const NOISE = [
   /separable lean (only|and fat),? ?/gi,

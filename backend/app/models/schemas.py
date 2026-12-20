@@ -31,8 +31,9 @@ class Out(BaseModel):
 class MacrosOut(Out):
     kcal: float
     protein_g: float
-    carb_g: float
+    carb_g: float  # total carbohydrate, fibre included
     fat_g: float
+    fiber_g: float = 0.0
 
     @classmethod
     def of(cls, m: Macros) -> Self:
@@ -106,7 +107,31 @@ class ProfileIn(ProfileFields):
 
 
 class ProfileOut(Out, ProfileFields):
-    pass
+    target_mode: Literal["auto", "custom"]
+    net_carbs: bool
+
+
+class TargetsIn(BaseModel):
+    """auto: targets come from the profile. custom: these grams, every day, until changed."""
+
+    mode: Literal["auto", "custom"]
+    protein_g: float | None = Field(default=None, ge=0, le=500)
+    carb_g: float | None = Field(default=None, ge=0, le=1000)
+    fat_g: float | None = Field(default=None, ge=0, le=500)
+
+    @model_validator(mode="after")
+    def complete(self) -> Self:
+        if self.mode == "custom":
+            if self.protein_g is None or self.carb_g is None or self.fat_g is None:
+                raise ValueError("Enter protein, carbs and fat")
+            kcal = 4 * self.protein_g + 4 * self.carb_g + 9 * self.fat_g
+            if not 800 <= kcal <= 8000:
+                raise ValueError(f"Those macros come to {kcal:,.0f} kcal. Aim for 800 to 8,000.")
+        return self
+
+
+class PreferencesIn(BaseModel):
+    net_carbs: bool
 
 
 class Me(Out):
@@ -134,7 +159,12 @@ class FoodOut(Out):
     protein_g: float
     carb_g: float
     fat_g: float
+    fiber_g: float | None
+    # Ordered so the first that isn't a plain weight is the serving on the label.
     portions: list[PortionOut]
+
+
+Barcode = Annotated[str, Field(pattern=r"^\d{6,14}$")]
 
 
 class CustomFoodIn(BaseModel):
@@ -146,11 +176,15 @@ class CustomFoodIn(BaseModel):
     protein_g: float = Field(ge=0, le=500)
     carb_g: float = Field(ge=0, le=500)
     fat_g: float = Field(ge=0, le=500)
+    fiber_g: float | None = Field(default=None, ge=0, le=500)
+    barcode: Barcode | None = None  # scanned, so the next scan finds this food
 
     @model_validator(mode="after")
     def fits_in_serving(self) -> Self:
         if self.protein_g + self.carb_g + self.fat_g > self.serving_g * 1.05:
             raise ValueError("Protein, carbs and fat add up to more than the serving weight")
+        if self.fiber_g and self.fiber_g > self.carb_g:
+            raise ValueError("Fibre is part of the carbs, so it can't be more than them")
         return self
 
 
@@ -237,6 +271,7 @@ class DayOut(BaseModel):
     date: date
     is_today: bool
     is_training: bool
+    net_carbs: bool  # show carbs as carb_g - fiber_g
     base_kcal: float
     adjustment_kcal: float
     target: MacrosOut
@@ -381,6 +416,21 @@ class SolveOut(BaseModel):
     target: MacrosOut
     miss: MacrosOut
     notes: list[str]
+
+
+# --- supplements ---------------------------------------------------------------------------
+
+
+class SupplementIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    dose: str | None = Field(default=None, max_length=80)
+
+
+class SupplementOut(Out):
+    id: int
+    name: str
+    dose: str | None
+    taken: bool  # on the day asked about
 
 
 # --- insights and assistant ----------------------------------------------------------------

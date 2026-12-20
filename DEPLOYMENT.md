@@ -11,12 +11,14 @@ Vercel Services, which runs both halves in one project, is in beta.
 
 ## 1. Database (Neon)
 
-1. Create a project: Postgres 17 or 18, region **AWS US East 1 (N. Virginia)**. Vercel runs the API
+1. Create a project: Postgres 17 or 18, region **AWS US East 1 (N. Virginia)**. The food database
+   takes about 1 GB, which is more than the free plan's 0.5 GB, so choose a paid plan. Vercel runs the API
    there by default, and every request makes several database calls. If you pick another region, set
    the matching one in Vercel under Settings > Functions.
 2. Press **Connect** and copy the connection string twice: with **Connection pooling** on (its host
    contains `-pooler`) and off.
-3. Fill the database from your own computer, once. The last command takes 10 minutes or more:
+3. Fill the database from your own computer, once. The last command takes about 30 minutes and needs
+   4 GB of free memory:
 
 ```sh
 cd backend && source .venv/bin/activate
@@ -77,6 +79,11 @@ Your local account and demo data stay on your computer; the live app starts empt
 
 ## Later
 
+- **Barcodes:** a code that isn't among USDA's branded foods is looked up on Open Food Facts
+  (openfoodfacts.org, free, no key) and the product is saved for everyone, so it's asked once.
+- **More foods:** re-run `python -m app.scripts.ingest_usda` against the database (step 1.3) after a
+  release that changes the ingest, such as the one adding the full branded catalog. Log history and
+  food ids are kept.
 - **Updates:** push to `main` and Vercel redeploys both halves together. Production builds migrate the
   database first. If a migration fails, so does the build, and the live version stays up.
 - **Schema changes:** `alembic revision --autogenerate -m "..."`, read the file it writes, and try it

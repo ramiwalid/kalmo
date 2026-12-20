@@ -48,3 +48,10 @@ Frontend (from `frontend/`, Node 24 via `.nvmrc`):
 - Bump `buster` in `offline.ts` when a cached response changes shape, and `CACHE` in
   `public/sw.js` when the caching rules change.
 - USDA's newest Foundation archive is missing files, so `ingest_usda.py` pins an older release.
+- Most food rows are `long_tail` (store brands): outside the HNSW and GIN indexes, reached through
+  a GiST index by nearest words. Queries must say `NOT f.long_tail` / `f.long_tail` exactly as the
+  partial indexes do, or Postgres scans 500k rows.
+- `Macros.carb_g` is total carbs; with `net_carbs` on, display and the solver subtract `fiber_g`.
+  Targets have no fibre, so `remaining.carb_g - remaining.fiber_g` is the net carbs left.
+- The barcode reader's WASM is copied into `public/zxing/` by `npm run build`/`dev` (not committed).
+  Unknown barcodes go to Open Food Facts once, then live in `foods` as `source = 'off'`.

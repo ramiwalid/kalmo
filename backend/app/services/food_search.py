@@ -1,7 +1,8 @@
 """Hybrid food search: pg_trgm for spelling, pgvector for meaning, reranked in Python.
 
-1. Two index-backed candidate lists from Postgres (typo-tolerant token match, nearest
-   embeddings), plus the user's own matching foods.
+1. Index-backed candidate lists from Postgres: typo-tolerant token matches and nearest
+   embeddings among generic foods, popular brands and the user's own, plus the closest few by
+   words from the long tail of branded foods (see tables.Food).
 2. One transparent score. USDA descriptions run from general to specific ("Chicken, broilers or
    fryers, breast, meat only, cooked, roasted"), so beyond similarity it rewards matches near
    the front and charges for qualifiers the user never asked for.
@@ -21,6 +22,7 @@ from app.services.staples import Staple, staple_for
 from app.services.text import normalize, prep_state, strip_methods, tokens
 
 CANDIDATES = 80
+LONG_TAIL_CANDIDATES = 40
 
 # Everyday words -> the words USDA uses. Applied to the query only.
 _SYNONYMS: list[tuple[str, str]] = [
@@ -84,8 +86,9 @@ def expand(query: str) -> str:
 
 
 _COLUMNS = """f.id, f.description, f.brand, f.source, f.category, f.prep_state, f.kcal,
-              f.search_text, 1 - (f.embedding <=> CAST(:vec AS vector)) AS cosine"""
-_VISIBLE = "(f.owner_id IS NULL OR f.owner_id = :uid)"
+              f.search_text, 1 - (f.embedding <=> CAST(:vec AS halfvec)) AS cosine"""
+# "NOT f.long_tail" is written as the partial indexes are, so Postgres uses them.
+_VISIBLE = "NOT f.long_tail AND (f.owner_id IS NULL OR f.owner_id = :uid)"
 
 
 def _lexical(words: list[str]) -> str:
@@ -101,7 +104,14 @@ def _lexical(words: list[str]) -> str:
 
 _SEMANTIC = f"""
     SELECT {_COLUMNS} FROM foods f WHERE {_VISIBLE}
-    ORDER BY f.embedding <=> CAST(:vec AS vector) LIMIT {CANDIDATES}"""
+    ORDER BY f.embedding <=> CAST(:vec AS halfvec) LIMIT {CANDIDATES}"""
+# The GiST index hands back the nearest rows by word similarity without scoring every match,
+# which matters when 30,000 long-tail rows contain "bread".
+_LONG_TAIL = f"""
+    WITH near AS (
+        SELECT f.id FROM foods f WHERE f.long_tail AND f.search_text %> :whole
+        ORDER BY f.search_text <->> :whole LIMIT {LONG_TAIL_CANDIDATES})
+    SELECT {_COLUMNS} FROM foods f JOIN near USING (id)"""
 _STAPLE = f"""
     SELECT {_COLUMNS} FROM foods f
     WHERE f.id IN (SELECT min(id) FROM foods
@@ -115,6 +125,7 @@ def _candidates(
 ) -> list[Row]:  # type: ignore[type-arg]
     params: dict[str, object] = {
         "uid": user_id,
+        "whole": " ".join(words),
         "vec": "[" + ",".join(f"{x:.6f}" for x in embed_query(query)) + "]",
         "staples": [d for d in (staple.eaten, staple.raw) if d] if staple else [],
         **{f"t{i}": w for i, w in enumerate(words)},
@@ -122,6 +133,7 @@ def _candidates(
     db.execute(text("SET LOCAL pg_trgm.word_similarity_threshold = 0.45"))
     db.execute(text(f"SET LOCAL hnsw.ef_search = {CANDIDATES}"))
     rows = list(db.execute(text(_SEMANTIC), params))
+    rows += db.execute(text(_LONG_TAIL), params)
     # Need every word first. If that finds too little, drop the most common word and retry:
     # an OR would scan thousands of "protein" rows to find one "kirkland".
     active, found = words, 0

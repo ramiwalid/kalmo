@@ -2,7 +2,7 @@
 
 import { CalendarDays, ChevronRight, Scale } from "lucide-react";
 import type { Day } from "@/lib/api";
-import { n0, n1, signed, toDisplay, weightUnit } from "@/lib/format";
+import { carbLabel, carbsOf, n0, n1, signed, toDisplay, weightUnit } from "@/lib/format";
 import { useTrends, useUnits } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 import { useLogger } from "../log/logger";
@@ -123,7 +123,12 @@ export function MacroSummary({ day }: { day: Day }) {
       </div>
       <div className="relative mt-5 grid grid-cols-3 gap-4 md:mt-7 md:gap-6">
         <Macro label="Protein" used={c.protein_g} target={t.protein_g} color="var(--protein)" />
-        <Macro label="Carbs" used={c.carb_g} target={t.carb_g} color="var(--carbs)" />
+        <Macro
+          label={carbLabel(day.net_carbs)}
+          used={carbsOf(c, day.net_carbs)}
+          target={t.carb_g}
+          color="var(--carbs)"
+        />
         <Macro label="Fat" used={c.fat_g} target={t.fat_g} color="var(--fat)" />
       </div>
       {day.adjustment_kcal !== 0 && (

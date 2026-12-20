@@ -9,7 +9,7 @@ from fastapi.routing import APIRoute
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.api import account, assistant, foods, log, progress, solver
+from app.api import account, assistant, foods, log, progress, solver, supplements
 from app.core.auth import DB
 from app.core.config import get_settings
 from app.core.db import SessionLocal
@@ -66,7 +66,7 @@ async def never_cache(
     return response
 
 
-for module in (account, foods, log, progress, solver, assistant):
+for module in (account, foods, log, progress, solver, supplements, assistant):
     app.include_router(module.router, prefix="/api")
 
 

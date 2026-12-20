@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime
 from typing import Any
 
-from pgvector.sqlalchemy import Vector
+from pgvector.sqlalchemy import HALFVEC
 from sqlalchemy import (
     ARRAY,
     BigInteger,
@@ -15,6 +15,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -81,6 +82,11 @@ class Profile(Base):
     training_days: Mapped[list[int]] = mapped_column(ARRAY(SmallInteger))
     units: Mapped[str] = mapped_column(Text, default="metric")
     timezone: Mapped[str] = mapped_column(Text, default="UTC")
+    # auto: targets follow the profile and the weekly check-in. custom: the user's own numbers,
+    # which nothing changes until they do.
+    target_mode: Mapped[str] = mapped_column(Text, default="auto", server_default="auto")
+    # Count carbs minus fibre. Off unless the user turns it on.
+    net_carbs: Mapped[bool] = mapped_column(default=False, server_default="false")
     user: Mapped[User] = relationship(back_populates="profile")
 
 
@@ -97,7 +103,7 @@ class Target(Base):
     protein_g: Mapped[float]
     carb_g: Mapped[float]
     fat_g: Mapped[float]
-    source: Mapped[str] = mapped_column(Text)  # profile | checkin
+    source: Mapped[str] = mapped_column(Text)  # profile | checkin | custom
 
 
 class CheckIn(Base):
@@ -113,6 +119,11 @@ class CheckIn(Base):
 
 
 class Food(Base):
+    """Two tiers. Generic foods, popular brands, scans and the user's own are searched by words and
+    by meaning. The long tail of branded foods (store brands, small bakeries: most of the rows)
+    is only reached by its words, through an index that returns the closest few directly, so
+    a common word like "bread" stays fast and generic foods aren't crowded out."""
+
     __tablename__ = "foods"
     __table_args__ = (
         Index("ix_foods_description", "description"),
@@ -121,12 +132,21 @@ class Food(Base):
             "search_text",
             postgresql_using="gin",
             postgresql_ops={"search_text": "gin_trgm_ops"},
+            postgresql_where=text("NOT long_tail"),
+        ),
+        Index(
+            "ix_foods_long_tail_trgm",
+            "search_text",
+            postgresql_using="gist",
+            postgresql_ops={"search_text": "gist_trgm_ops"},
+            postgresql_where=text("long_tail"),
         ),
         Index(
             "ix_foods_embedding",
             "embedding",
             postgresql_using="hnsw",
-            postgresql_ops={"embedding": "vector_cosine_ops"},
+            postgresql_ops={"embedding": "halfvec_cosine_ops"},
+            postgresql_where=text("NOT long_tail"),
         ),
     )
 
@@ -135,7 +155,8 @@ class Food(Base):
     owner_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
-    source: Mapped[str] = mapped_column(Text)  # foundation | sr_legacy | branded | custom
+    # foundation | sr_legacy | branded (USDA) | off (Open Food Facts, by barcode) | custom
+    source: Mapped[str] = mapped_column(Text)
     description: Mapped[str] = mapped_column(Text)
     brand: Mapped[str | None] = mapped_column(Text)
     category: Mapped[str | None] = mapped_column(Text)
@@ -146,7 +167,9 @@ class Food(Base):
     fat_g: Mapped[float]
     fiber_g: Mapped[float | None]
     search_text: Mapped[str] = mapped_column(Text)
-    embedding: Mapped[Any | None] = mapped_column(Vector(EMBEDDING_DIM), deferred=True)
+    # Half precision: the ranking is the same and the long tail fits in half the space.
+    embedding: Mapped[Any | None] = mapped_column(HALFVEC(EMBEDDING_DIM), deferred=True)
+    long_tail: Mapped[bool] = mapped_column(default=False, server_default="false")
     portions: Mapped[list["FoodPortion"]] = relationship(
         lazy="selectin", order_by="FoodPortion.seq", cascade="all, delete-orphan"
     )
@@ -160,6 +183,17 @@ class FoodPortion(Base):
     seq: Mapped[int] = mapped_column(default=0)
     label: Mapped[str] = mapped_column(Text)  # grams are for ONE of this label
     grams: Mapped[float]
+
+
+class FoodBarcode(Base):
+    """A product's barcode, without leading zeros so UPC-A, EAN-13 and GTIN-14 forms agree."""
+
+    __tablename__ = "food_barcodes"
+
+    code: Mapped[str] = mapped_column(Text, primary_key=True)
+    food_id: Mapped[int] = mapped_column(
+        ForeignKey("foods.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
 
 
 class LogEntry(Base):
@@ -184,6 +218,7 @@ class LogEntry(Base):
     protein_g: Mapped[float]
     carb_g: Mapped[float]
     fat_g: Mapped[float]
+    fiber_g: Mapped[float] = mapped_column(default=0.0, server_default="0")
     source: Mapped[str] = mapped_column(Text)  # search | assistant | solver | meal | quick
 
 
@@ -247,3 +282,24 @@ class RebalancePlan(Base):
     surplus_kcal: Mapped[float]
     residual_kcal: Mapped[float]
     deltas: Mapped[dict[str, float]] = mapped_column(JSONB)
+
+
+class Supplement(Base):
+    __tablename__ = "supplements"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(Text)
+    dose: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SupplementTaken(Base):
+    """One row per supplement per day it was checked off."""
+
+    __tablename__ = "supplement_taken"
+
+    supplement_id: Mapped[int] = mapped_column(
+        ForeignKey("supplements.id", ondelete="CASCADE"), primary_key=True
+    )
+    date: Mapped[date] = mapped_column(Date, primary_key=True)

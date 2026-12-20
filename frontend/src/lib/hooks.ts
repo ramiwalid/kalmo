@@ -22,16 +22,19 @@ import {
   type PantryItem,
   type Recovery,
   type SavedMeal,
+  type Supplement,
   type Trends,
 } from "./api";
 import { isoDate, previewMacros } from "./format";
-import type { AddVars, DeleteVars, EditVars, WeighVars } from "./offline";
+import { QUEUED } from "./offline";
+import type { AddVars, DeleteVars, EditVars, SupplementVars, WeighVars } from "./offline";
 import { newId } from "./utils";
 
 // --- queries ---------------------------------------------------------------------------------
 
 export const useMe = () => useQuery({ queryKey: ["me"], queryFn: () => api.get<Me>("/me"), retry: false });
 export const useUnits = () => useMe().data?.profile?.units ?? "metric";
+export const useNetCarbs = () => useMe().data?.profile?.net_carbs ?? false;
 export const useDay = (date: string) =>
   useQuery({ queryKey: ["day", date], queryFn: () => api.get<Day>(`/days/${date}`) });
 export const useTrends = (days: number) =>
@@ -54,6 +57,12 @@ export const usePantry = () =>
   useQuery({ queryKey: ["pantry"], queryFn: () => api.get<PantryItem[]>("/pantry") });
 export const useMeals = () =>
   useQuery({ queryKey: ["meals"], queryFn: () => api.get<SavedMeal[]>("/meals") });
+export const useSupplements = (date: string) =>
+  useQuery({
+    queryKey: ["supplements", date],
+    queryFn: () => api.get<Supplement[]>(`/supplements?date=${date}`),
+    enabled: Boolean(date),
+  });
 export const useRecentFoods = () =>
   useQuery({ queryKey: ["recent"], queryFn: () => api.get<Food[]>("/foods/recent") });
 
@@ -108,7 +117,7 @@ export function useQuickAdd() {
     values: { description: string; kcal: number; protein_g: number; carb_g: number; fat_g: number },
   ) => {
     const base = { id: newId(), date, meal, logged_at: loggedAt(date), ...values };
-    mutate({ quick: base, entries: [{ ...base, food_id: null, grams: null, source: "quick" }] });
+    mutate({ quick: base, entries: [{ ...base, food_id: null, grams: null, fiber_g: 0, source: "quick" }] });
   };
 }
 
@@ -160,7 +169,7 @@ export const usePendingCount = () =>
   useMutationState({
     filters: {
       status: "pending",
-      predicate: (m) => ["log", "weight"].includes(String(m.options.mutationKey?.[0])),
+      predicate: (m) => QUEUED.includes(String(m.options.mutationKey?.[0])),
     },
   }).length;
 
@@ -168,6 +177,9 @@ export const useEditEntry = () => useMutation<unknown, Error, EditVars>({ mutati
 export const useDeleteEntry = () =>
   useMutation<unknown, Error, DeleteVars>({ mutationKey: ["log", "delete"] });
 export const useWeighIn = () => useMutation<unknown, Error, WeighVars>({ mutationKey: ["weight"] });
+/** Checking a supplement off is queued like a log entry, so it works offline. */
+export const useTakeSupplement = () =>
+  useMutation<unknown, Error, SupplementVars>({ mutationKey: ["supplement", "taken"] });
 
 /** For changes that need a server answer, so they aren't queued offline. */
 export function useAction<V, R>(fn: (v: V) => Promise<R>, refresh: string[]) {

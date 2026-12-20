@@ -3,6 +3,11 @@
     python -m app.scripts.ingest_usda                 # everything (~450 MB download)
     python -m app.scripts.ingest_usda --skip-branded  # ~9 MB, generic foods only
 
+Branded foods: every US product that is still sold, once per brand and name, with all its
+barcodes. Brands in brands.py are searched like generic foods; the long tail (store brands,
+small bakeries) has its own word index (see tables.Food). The database comes to about 1 GB,
+and the embeddings make the first run take about 25 minutes.
+
 Safe to re-run: rows are upserted on fdc_id, so food ids and log history survive.
 Set DATABASE_URL to load a hosted database from your own machine.
 """
@@ -25,8 +30,9 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app.core.config import get_settings
 from app.core.db import SessionLocal, engine
-from app.models.tables import Food, FoodPortion
-from app.scripts.brands import BRANDS, MAX_PER_BRAND
+from app.models.tables import Food, FoodBarcode, FoodPortion
+from app.scripts.brands import BRANDS, MAX_PER_BRAND, MAX_PER_NAME
+from app.services import barcodes, labels
 from app.services.embeddings import embed_documents
 from app.services.text import normalize, prep_state, tokens
 
@@ -40,8 +46,7 @@ PROTEIN, FAT, FIBER = "1003", "1004", "1079"
 CARB = ("1005", "1050")  # by difference, by summation
 ENERGY = ("2048", "1008", "2047")  # Atwater specific, plain kcal, Atwater general
 WANTED = {PROTEIN, FAT, FIBER, *CARB, *ENERGY}
-
-_HOUSEHOLD = re.compile(r"^\s*(\d+(?:\.\d+)?|\d+/\d+)\s*([a-z][a-z .\-]*)", re.I)
+SERVING_UNITS = ("g", "grm", "gm", "ml", "mlt")
 
 
 Record = dict[str, object]
@@ -56,6 +61,8 @@ class Row:
     brand: str | None = None
     nutrients: dict[str, float] = field(default_factory=dict)
     portions: list[tuple[str, float]] = field(default_factory=list)
+    barcodes: set[str] = field(default_factory=set)
+    long_tail: bool = False  # see tables.Food
 
 
 def fetch(name: str, folder: Path) -> zipfile.ZipFile:
@@ -119,49 +126,76 @@ def title_case(s: str) -> str:
     return " ".join(w.capitalize() for w in s.split()) if s.isupper() else s
 
 
+def _brand_key(brand: str) -> str:
+    return brand.lower().replace("&", "and").replace("®", "")
+
+
 def branded_foods(archive: zipfile.ZipFile) -> list[Row]:
-    rows: dict[str, Row] = {}
+    """One row per brand and product name (the newest submission), carrying every barcode the
+    product was sold under. Kept lean: the file has two million rows."""
+    # fdc_id -> (brand, barcode) for products still on sale in the US.
+    listed: dict[str, tuple[str, str]] = {}
     for r in read(archive, "branded_food.csv"):
-        brand = r["brand_name"] or r["brand_owner"]
-        if brand.lower().replace("&", "and").replace("®", "") not in BRANDS:
-            continue
         if r["discontinued_date"] or r["market_country"] not in ("United States", "US"):
             continue
-        unit = r["serving_size_unit"].lower()
-        row = Row(
-            int(r["fdc_id"]), "branded", "", r["branded_food_category"] or None, title_case(brand)
-        )
-        if r["serving_size"] and unit in ("g", "grm", "gm", "ml", "mlt"):
-            grams = float(r["serving_size"])
-            household = r["household_serving_fulltext"].strip().lower()
-            if 0 < grams < 1000:
-                row.portions.append((f"serving ({household})" if household else "serving", grams))
-                m = _HOUSEHOLD.match(household)
-                if m:
-                    top, _, bottom = m[1].partition("/")
-                    count = float(top) / float(bottom or 1) if float(bottom or 1) else 0
-                    if count > 0:
-                        row.portions.append((m[2].strip(" ."), round(grams / count, 2)))
-        rows[r["fdc_id"]] = row
+        brand = sys.intern(r["brand_name"] or r["brand_owner"])
+        if brand:
+            listed[r["fdc_id"]] = (brand, barcodes.normalize(r["gtin_upc"]))
 
+    # The same product re-submitted over the years: keep the newest (highest fdc_id).
+    newest: dict[tuple[str, tuple[str, ...]], tuple[int, str]] = {}
+    codes: defaultdict[tuple[str, tuple[str, ...]], set[str]] = defaultdict(set)
     for r in read(archive, "food.csv"):
-        if r["fdc_id"] in rows:
-            rows[r["fdc_id"]].description = title_case(clean(r["description"]))
+        if (entry := listed.get(r["fdc_id"])) is None:
+            continue
+        brand, code = entry
+        description = title_case(clean(r["description"]))
+        if not description:
+            continue
+        key = (normalize(brand), tuple(sorted(set(tokens(description)))))
+        if code:
+            codes[key].add(code)
+        if key not in newest or int(r["fdc_id"]) > newest[key][0]:
+            newest[key] = (int(r["fdc_id"]), description)
 
-    # Same product re-submitted over the years: keep the newest (highest fdc_id).
-    newest: dict[tuple[str, ...], str] = {}
-    for key in sorted(rows, key=int):
-        row = rows[key]
-        if row.description:
-            newest[(normalize(row.brand or ""), *sorted(set(tokens(row.description))))] = key
+    # Popular brands keep up to MAX_PER_BRAND products. A name sold by many small brands
+    # ("Lavash Bread") is kept MAX_PER_NAME times, so search results aren't one food repeated.
     per_brand: Counter[str] = Counter()
-    kept = {}
-    for key in sorted(newest.values(), key=int, reverse=True):
-        brand = normalize(rows[key].brand or "")
-        if per_brand[brand] < MAX_PER_BRAND:
-            per_brand[brand] += 1
-            kept[key] = rows[key]
+    per_name: Counter[tuple[str, ...]] = Counter()
+    kept: dict[str, Row] = {}
+    for key, (fdc_id, description) in sorted(newest.items(), key=lambda kv: -kv[1][0]):
+        brand_norm, name = key
+        brand = listed[str(fdc_id)][0]
+        popular = _brand_key(brand) in BRANDS
+        if popular:
+            per_brand[brand_norm] += 1
+            if per_brand[brand_norm] > MAX_PER_BRAND:
+                continue
+        else:
+            per_name[name] += 1
+            if per_name[name] > MAX_PER_NAME:
+                continue
+        kept[str(fdc_id)] = Row(
+            fdc_id,
+            "branded",
+            description,
+            None,
+            title_case(brand),
+            barcodes=codes[key],
+            long_tail=not popular,
+        )
+    del listed, newest, codes
+
+    for r in read(archive, "branded_food.csv"):
+        if (row := kept.get(r["fdc_id"])) is None:
+            continue
+        row.category = r["branded_food_category"] or None
+        if r["serving_size"] and r["serving_size_unit"].lower() in SERVING_UNITS:
+            row.portions = labels.serving_portions(
+                float(r["serving_size"]), r["household_serving_fulltext"]
+            )
     add_nutrients(archive, kept)
+    print(f"  {sum(not r.long_tail for r in kept.values()):,} from listed brands", flush=True)
     return list(kept.values())
 
 
@@ -178,15 +212,14 @@ def to_record(row: Row) -> Record | None:
             return None
         carb = 0.0  # plain meat and fish: carbohydrate is not reported
     carb = max(0.0, carb)
-    atwater = 4 * protein + 4 * carb + 9 * fat
     if kcal is None:
-        kcal = atwater
+        kcal = 4 * protein + 4 * carb + 9 * fat
     if not 0 <= kcal <= 905 or max(protein, carb, fat) > 100.5 or protein + carb + fat > 106:
         return None
-    if row.source == "branded":
-        # Label data is user-submitted. Fibre and sugar alcohols explain kcal < Atwater.
-        if kcal > atwater * 1.25 + 25 or kcal < atwater * 0.5 - 25:
-            return None
+    # Label data is user-submitted.
+    if row.source == "branded" and not labels.plausible(kcal, protein, carb, fat):
+        return None
+    fiber = n.get(FIBER)
     words = tokens(f"{row.brand or ''} {row.description}")
     return {
         "fdc_id": row.fdc_id,
@@ -199,8 +232,9 @@ def to_record(row: Row) -> Record | None:
         "protein_g": round(protein, 2),
         "carb_g": round(carb, 2),
         "fat_g": round(fat, 2),
-        "fiber_g": n.get(FIBER),
+        "fiber_g": min(fiber, carb) if fiber is not None and fiber >= 0 else None,
         "search_text": " ".join(words),
+        "long_tail": row.long_tail,
     }
 
 
@@ -211,7 +245,7 @@ def chunks(items: list[Record], size: int) -> Iterable[list[Record]]:
 def load(rows: list[Row]) -> None:
     records = {r.fdc_id: rec for r in rows if (rec := to_record(r))}
     print(f"  {len(records):,} of {len(rows):,} rows have usable nutrition data", flush=True)
-    portions = {r.fdc_id: r.portions for r in rows if r.fdc_id in records}
+    by_id = {r.fdc_id: r for r in rows if r.fdc_id in records}
     started, done = time.time(), 0
     with SessionLocal() as db:
         for chunk in chunks(list(records.values()), 2000):
@@ -233,10 +267,18 @@ def load(rows: list[Row]) -> None:
             new = [
                 {"food_id": food_id, "seq": i, "label": label, "grams": grams}
                 for fdc, food_id in ids.items()
-                for i, (label, grams) in enumerate(portions[fdc or 0])
+                for i, (label, grams) in enumerate(by_id[fdc or 0].portions)
             ]
             if new:
                 db.execute(insert(FoodPortion), new)
+            db.execute(delete(FoodBarcode).where(FoodBarcode.food_id.in_(ids.values())))
+            codes = [
+                {"code": code, "food_id": food_id}
+                for fdc, food_id in ids.items()
+                for code in by_id[fdc or 0].barcodes
+            ]
+            if codes:
+                db.execute(insert(FoodBarcode).on_conflict_do_nothing(), codes)
             db.commit()
             done += len(chunk)
             print(f"  {done:,}/{len(records):,} ({time.time() - started:.0f}s)", flush=True)

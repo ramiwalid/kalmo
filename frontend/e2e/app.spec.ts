@@ -181,6 +181,49 @@ test("the solver hits a custom target", async ({ page }) => {
   await expect(page.getByText("This hits your macros")).toBeVisible();
 });
 
+test("supplements: add, check off, and remove", async ({ page }) => {
+  const name = `Magnesium ${Date.now() % 10_000}`;
+  const card = page.getByRole("region", { name: "Supplements" });
+  await card.getByRole("button", { name: "Add a supplement" }).click();
+  await card.getByLabel("Supplement name and dose").fill(`${name}, 200 mg`);
+  await card.getByRole("button", { name: "Add supplement" }).click();
+  const box = card.getByRole("checkbox", { name: new RegExp(name) });
+  await box.click();
+  await expect(box).toHaveAttribute("aria-checked", "true");
+  await page.waitForLoadState("networkidle");
+  await page.reload();
+  await expect(box).toHaveAttribute("aria-checked", "true"); // it reached the server
+
+  await page.goto("/settings");
+  await page.getByRole("link", { name: /^Supplements/ }).click();
+  await page.getByRole("button", { name: `Remove ${name}` }).click();
+  await expect(page.getByLabel(`Dose of ${name}`)).toBeHidden();
+});
+
+test("settings: net carbs and custom targets", async ({ page }) => {
+  await page.goto("/settings");
+  await page.getByRole("link", { name: /^Tracking/ }).click();
+  const net = page.getByRole("switch", { name: /net carbs/i });
+  await expect(net).toHaveAttribute("aria-checked", "false"); // off unless chosen
+  await net.click();
+  await expect(net).toHaveAttribute("aria-checked", "true");
+  await page.goto("/");
+  await expect(page.getByText("Net carbs").first()).toBeVisible();
+  await page.goto("/settings?s=tracking");
+  await page.getByRole("switch", { name: /net carbs/i }).click();
+  await expect(page.getByRole("switch", { name: /net carbs/i })).toHaveAttribute("aria-checked", "false");
+
+  await page.goto("/settings?s=targets");
+  await page.getByRole("button", { name: "My own numbers" }).click();
+  await page.getByLabel("Protein").fill("150");
+  await page.getByLabel("Carbs").fill("200");
+  await page.getByLabel("Fat").fill("60");
+  await expect(page.getByText("1,940")).toBeVisible(); // 4 x 150 + 4 x 200 + 9 x 60
+  // Not saved: the demo account's targets are left as they are.
+  await page.getByRole("button", { name: "Calculated" }).click();
+  await expect(page.getByLabel("Pace")).toBeVisible();
+});
+
 for (const path of ["/", "/log", "/trends", "/solver", "/settings"]) {
   test(`${path} fits a small phone with touch-sized controls`, async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });

@@ -63,6 +63,7 @@ function EntryForm({ entry, onClose }: { entry: LogEntry; onClose: () => void })
           protein_g: entry.protein_g * k,
           carb_g: entry.carb_g * k,
           fat_g: entry.fat_g * k,
+          fiber_g: entry.fiber_g * k,
         }}
       />
       <div className="flex gap-2">

@@ -4,8 +4,8 @@ import { Check, Lock, LockOpen, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { api, type Food, type PantryItem, type SolveIn, type Solution } from "@/lib/api";
-import { foodName, mealNow, n0 } from "@/lib/format";
-import { useAction, useDay, useLogFoods, usePantry, useToday } from "@/lib/hooks";
+import { carbLabel, carbsOf, foodName, mealNow, n0 } from "@/lib/format";
+import { useAction, useDay, useLogFoods, useNetCarbs, usePantry, useToday } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "./app-shell";
 import { FoodSearch } from "./log/food-search";
@@ -22,6 +22,7 @@ export function SolverScreen() {
   const today = useToday();
   const day = useDay(today);
   const pantry = usePantry();
+  const net = useNetCarbs();
   const [chosen, setChosen] = useState<number[]>([]);
   const [required, setRequired] = useState<number[]>([]);
   const [mode, setMode] = useState<"left" | "custom">("left");
@@ -69,8 +70,9 @@ export function SolverScreen() {
                 m={{
                   kcal: Math.max(left.kcal, 0),
                   protein_g: Math.max(left.protein_g, 0),
-                  carb_g: Math.max(left.carb_g, 0),
+                  carb_g: Math.max(carbsOf(left, net), 0),
                   fat_g: Math.max(left.fat_g, 0),
+                  fiber_g: 0,
                 }}
               />
             )
@@ -79,7 +81,7 @@ export function SolverScreen() {
               {(
                 [
                   ["protein_g", "Protein"],
-                  ["carb_g", "Carbs"],
+                  ["carb_g", carbLabel(net)],
                   ["fat_g", "Fat"],
                 ] as const
               ).map(([key, label]) => (
@@ -279,6 +281,7 @@ function Result({
   onLogged: () => void;
 }) {
   const log = useLogFoods();
+  const net = useNetCarbs();
   if (s.status === "nothing_to_solve") {
     return (
       <Card role="status">
@@ -337,7 +340,7 @@ function Result({
               {(
                 [
                   ["Protein", s.total.protein_g, s.target.protein_g, "bg-protein", "g"],
-                  ["Carbs", s.total.carb_g, s.target.carb_g, "bg-carbs", "g"],
+                  [carbLabel(net), s.total.carb_g, s.target.carb_g, "bg-carbs", "g"],
                   ["Fat", s.total.fat_g, s.target.fat_g, "bg-fat", "g"],
                   ["Calories", s.total.kcal, s.target.kcal, "bg-foreground", "kcal"],
                 ] as const

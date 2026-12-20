@@ -126,6 +126,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Targets
+         * @description Custom targets hold every day until changed; auto goes back to the profile's.
+         */
+        put: operations["put_targets"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Preferences */
+        patch: operations["patch_preferences"];
+        trace?: never;
+    };
     "/api/foods/search": {
         parameters: {
             query?: never;
@@ -152,6 +189,26 @@ export interface paths {
         };
         /** Recent */
         get: operations["recent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/foods/barcode/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * By Barcode
+         * @description 404 means nobody has this product yet: the app then offers to add it from the label.
+         */
+        get: operations["by_barcode"];
         put?: never;
         post?: never;
         delete?: never;
@@ -457,6 +514,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/supplements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Supplements
+         * @description In the order they were added, each with whether it was taken on `date`.
+         */
+        get: operations["list_supplements"];
+        put?: never;
+        /** Add Supplement */
+        post: operations["add_supplement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/supplements/{supplement_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Edit Supplement */
+        put: operations["edit_supplement"];
+        post?: never;
+        /** Delete Supplement */
+        delete: operations["delete_supplement"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/supplements/{supplement_id}/taken/{date}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Mark Taken */
+        put: operations["mark_taken"];
+        post?: never;
+        /** Unmark Taken */
+        delete: operations["unmark_taken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assistant": {
         parameters: {
             query?: never;
@@ -572,6 +686,10 @@ export interface components {
             carb_g: number;
             /** Fat G */
             fat_g: number;
+            /** Fiber G */
+            fiber_g?: number | null;
+            /** Barcode */
+            barcode?: string | null;
         };
         /** DayChangeOut */
         DayChangeOut: {
@@ -600,6 +718,8 @@ export interface components {
             is_today: boolean;
             /** Is Training */
             is_training: boolean;
+            /** Net Carbs */
+            net_carbs: boolean;
             /** Base Kcal */
             base_kcal: number;
             /** Adjustment Kcal */
@@ -655,6 +775,8 @@ export interface components {
             carb_g: number;
             /** Fat G */
             fat_g: number;
+            /** Fiber G */
+            fiber_g: number | null;
             /** Portions */
             portions: components["schemas"]["PortionOut"][];
         };
@@ -701,6 +823,11 @@ export interface components {
             carb_g: number;
             /** Fat G */
             fat_g: number;
+            /**
+             * Fiber G
+             * @default 0
+             */
+            fiber_g: number;
             /**
              * Id
              * Format: uuid
@@ -786,6 +913,11 @@ export interface components {
             carb_g: number;
             /** Fat G */
             fat_g: number;
+            /**
+             * Fiber G
+             * @default 0
+             */
+            fiber_g: number;
         };
         /** Me */
         Me: {
@@ -840,6 +972,11 @@ export interface components {
             label: string;
             /** Grams */
             grams: number;
+        };
+        /** PreferencesIn */
+        PreferencesIn: {
+            /** Net Carbs */
+            net_carbs: boolean;
         };
         /** ProfileIn */
         ProfileIn: {
@@ -942,6 +1079,13 @@ export interface components {
              * @default UTC
              */
             timezone: string;
+            /**
+             * Target Mode
+             * @enum {string}
+             */
+            target_mode: "auto" | "custom";
+            /** Net Carbs */
+            net_carbs: boolean;
         };
         /** QuickAddIn */
         QuickAddIn: {
@@ -1134,6 +1278,41 @@ export interface components {
             /** Grams */
             grams: number;
             macros: components["schemas"]["MacrosOut"];
+        };
+        /** SupplementIn */
+        SupplementIn: {
+            /** Name */
+            name: string;
+            /** Dose */
+            dose?: string | null;
+        };
+        /** SupplementOut */
+        SupplementOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Dose */
+            dose: string | null;
+            /** Taken */
+            taken: boolean;
+        };
+        /**
+         * TargetsIn
+         * @description auto: targets come from the profile. custom: these grams, every day, until changed.
+         */
+        TargetsIn: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "auto" | "custom";
+            /** Protein G */
+            protein_g?: number | null;
+            /** Carb G */
+            carb_g?: number | null;
+            /** Fat G */
+            fat_g?: number | null;
         };
         /** TdeePoint */
         TdeePoint: {
@@ -1460,6 +1639,76 @@ export interface operations {
             };
         };
     };
+    put_targets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TargetsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_preferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreferencesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     search: {
         parameters: {
             query: {
@@ -1512,6 +1761,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FoodOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    by_barcode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodOut"];
                 };
             };
             /** @description Validation Error */
@@ -2239,6 +2521,206 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SolveOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_supplements: {
+        parameters: {
+            query: {
+                date: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplementOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_supplement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplementIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplementOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_supplement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supplement_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplementIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplementOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_supplement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supplement_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_taken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supplement_id: number;
+                date: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unmark_taken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supplement_id: number;
+                date: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

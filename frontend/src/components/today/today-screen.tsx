@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, Coffee, Cookie, Moon, Plus, Salad, type Luci
 import { useState } from "react";
 import { toast } from "sonner";
 import { api, type Day, type LogEntry, type Meal } from "@/lib/api";
-import { addDays, dayName, fmtDate, foodName, MEAL_LABEL, MEALS, n0 } from "@/lib/format";
+import { addDays, carbsOf, dayName, fmtDate, foodName, MEAL_LABEL, MEALS, n0 } from "@/lib/format";
 import { useAction, useDay, useToday } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 import { ChatDock } from "../log/chat-dock";
@@ -12,6 +12,7 @@ import { useLogger } from "../log/logger";
 import { Button } from "../ui/button";
 import { Card, Skeleton } from "../ui/card";
 import { Field, Input } from "../ui/field";
+import { SupplementsCard } from "../supplements";
 import { Sheet } from "../ui/sheet";
 import { CheckInCard } from "./check-in-card";
 import { EntrySheet } from "./entry-sheet";
@@ -101,6 +102,7 @@ function DayView({ date, today, onDate }: { date: string; today: string; onDate:
               <Diary day={day.data} onAdd={(meal) => log({ meal, date })} onEdit={setEditing} />
             </div>
             <div className="grid content-start gap-4 md:gap-5">
+              <SupplementsCard date={date} />
               <RollingWeek rolling={day.data.rolling} date={date} />
               <WeightCard />
             </div>
@@ -197,7 +199,7 @@ function Diary({
                         <span className="block truncate text-[0.9375rem]">{foodName(e.description)}</span>
                         <span className="text-xs text-muted-foreground">
                           {e.grams ? `${n0(e.grams)} g · ` : ""}
-                          {n0(e.protein_g)} P · {n0(e.carb_g)} C · {n0(e.fat_g)} F
+                          {n0(e.protein_g)} P · {n0(carbsOf(e, day.net_carbs))} C · {n0(e.fat_g)} F
                         </span>
                       </span>
                       <span className="shrink-0 text-[0.9375rem] font-medium">{n0(e.kcal)}</span>

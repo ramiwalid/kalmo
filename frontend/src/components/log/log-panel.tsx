@@ -4,8 +4,8 @@ import { Bookmark, Scale, Search, Sparkles, Trash2, Zap } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { api, type CustomFoodIn, type Food, type Meal } from "@/lib/api";
-import { MEAL_LABEL, n0 } from "@/lib/format";
-import { useAction, useLogFoods, useMeals, useQuickAdd } from "@/lib/hooks";
+import { carbLabel, MEAL_LABEL, n0 } from "@/lib/format";
+import { useAction, useLogFoods, useMeals, useNetCarbs, useQuickAdd } from "@/lib/hooks";
 import { WeighInForm } from "../today/weigh-in";
 import { Button } from "../ui/button";
 import { Field, Input, NumberInput } from "../ui/field";
@@ -67,13 +67,15 @@ type TabProps = { date: string; meal: Meal; onLogged?: (l: Logged) => void };
 export function SearchTab({ date, meal, onLogged }: TabProps) {
   const log = useLogFoods();
   const [food, setFood] = useState<Food | null>(null);
-  const [creating, setCreating] = useState(false);
+  // A barcode when adding a scanned product nobody knew; "" when adding by hand.
+  const [creating, setCreating] = useState<string | null>(null);
 
-  if (creating)
+  if (creating !== null)
     return (
       <CustomFood
+        barcode={creating || undefined}
         onDone={(f) => {
-          setCreating(false);
+          setCreating(null);
           if (f) setFood(f);
         }}
       />
@@ -98,8 +100,9 @@ export function SearchTab({ date, meal, onLogged }: TabProps) {
     <FoodSearch
       sticky
       onPick={setFood}
+      onMissingBarcode={setCreating}
       footer={
-        <Button variant="secondary" className="mt-2" onClick={() => setCreating(true)}>
+        <Button variant="secondary" className="mt-2" onClick={() => setCreating("")}>
           Add a food from its label
         </Button>
       }
@@ -107,10 +110,10 @@ export function SearchTab({ date, meal, onLogged }: TabProps) {
   );
 }
 
-function CustomFood({ onDone }: { onDone: (food: Food | null) => void }) {
+function CustomFood({ barcode, onDone }: { barcode?: string; onDone: (food: Food | null) => void }) {
   const create = useAction((v: CustomFoodIn) => api.post<Food>("/foods", v), ["recent", "search"]);
   const [name, setName] = useState("");
-  const [v, setV] = useState({ serving_g: "", kcal: "", protein_g: "", carb_g: "", fat_g: "" });
+  const [v, setV] = useState({ serving_g: "", kcal: "", protein_g: "", carb_g: "", fat_g: "", fiber_g: "" });
   const field = (key: keyof typeof v, label: string, unit: string) => (
     <Field label={label}>
       {(id) => <NumberInput id={id} unit={unit} value={v[key]} onValue={(x) => setV({ ...v, [key]: x })} />}
@@ -129,11 +132,19 @@ function CustomFood({ onDone }: { onDone: (food: Food | null) => void }) {
             protein_g: Number(v.protein_g),
             carb_g: Number(v.carb_g),
             fat_g: Number(v.fat_g),
+            fiber_g: v.fiber_g === "" ? null : Number(v.fiber_g),
+            barcode: barcode ?? null,
           },
           { onSuccess: onDone },
         );
       }}
     >
+      {barcode && (
+        <p className="text-sm text-muted-foreground">
+          Copy the numbers from the label. Scanning barcode <span className="tabular-nums">{barcode}</span>{" "}
+          will find this food from now on.
+        </p>
+      )}
       <Field label="Name">
         {(id) => (
           <Input id={id} value={name} maxLength={200} autoFocus onChange={(e) => setName(e.target.value)} />
@@ -143,9 +154,10 @@ function CustomFood({ onDone }: { onDone: (food: Food | null) => void }) {
         {field("serving_g", "Serving size", "g")}
         {field("kcal", "Calories per serving", "kcal")}
       </div>
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {field("protein_g", "Protein", "g")}
-        {field("carb_g", "Carbs", "g")}
+        {field("carb_g", "Total carbs", "g")}
+        {field("fiber_g", "Fiber", "g")}
         {field("fat_g", "Fat", "g")}
       </div>
       <div className="flex gap-2">
@@ -223,6 +235,7 @@ export function SavedTab({ date, meal, onLogged }: TabProps) {
 
 export function QuickTab({ date, meal, onLogged }: TabProps) {
   const add = useQuickAdd();
+  const net = useNetCarbs();
   const [name, setName] = useState("");
   const [v, setV] = useState({ kcal: "", protein_g: "", carb_g: "", fat_g: "" });
   const kcal = Number(v.kcal);
@@ -256,7 +269,7 @@ export function QuickTab({ date, meal, onLogged }: TabProps) {
       {field("kcal", "Calories", "kcal")}
       <div className="grid grid-cols-3 gap-3">
         {field("protein_g", "Protein", "g")}
-        {field("carb_g", "Carbs", "g")}
+        {field("carb_g", carbLabel(net), "g")}
         {field("fat_g", "Fat", "g")}
       </div>
       <Field label="Name (optional)">

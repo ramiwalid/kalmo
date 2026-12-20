@@ -54,6 +54,7 @@ def add_entries(items: list[LogIn], user: CurrentUser, db: DB) -> list[uuid.UUID
                 "protein_g": m.protein_g,
                 "carb_g": m.carb_g,
                 "fat_g": m.fat_g,
+                "fiber_g": m.fiber_g,
                 "source": item.source,
             }
         )
@@ -70,6 +71,7 @@ def quick_add(item: QuickAddIn, user: CurrentUser, db: DB) -> list[uuid.UUID]:
         "user_id": user.id,
         "food_id": None,
         "grams": None,
+        "fiber_g": 0.0,
         "source": "quick",
         "logged_at": item.logged_at or dt.datetime.now(dt.UTC),
     }
@@ -94,6 +96,7 @@ def edit_entry(entry_id: uuid.UUID, data: LogPatch, user: CurrentUser, db: DB) -
         entry.protein_g *= k
         entry.carb_g *= k
         entry.fat_g *= k
+        entry.fiber_g *= k
     db.commit()
     Ledger.of(db, user).log_changed([entry.date])
 

@@ -4,9 +4,8 @@ from app.api.foods import visible_foods
 from app.core.auth import DB, CurrentUser
 from app.models.schemas import PantryIn, PantryOut, SolveIn, SolveOut
 from app.models.tables import PantryItem
-from app.services import macro_solver, pantry
+from app.services import macro_solver, nutrition, pantry
 from app.services.ledger import Ledger
-from app.services.nutrition import Macros
 from app.services.resolver import per_100g
 
 router = APIRouter(tags=["solver"])
@@ -43,12 +42,12 @@ def delete_pantry_item(food_id: int, user: CurrentUser, db: DB) -> None:
 @router.post("/solver")
 def solve(data: SolveIn, user: CurrentUser, db: DB) -> SolveOut:
     foods = visible_foods(db, user, data.food_ids)
+    ledger = Ledger.of(db, user)
     if data.target:
+        # Typed in as the user counts carbs, so with net carbs on these are already net.
         t = data.target
-        kcal = 4 * t.protein_g + 4 * t.carb_g + 9 * t.fat_g
-        target = Macros(kcal, t.protein_g, t.carb_g, t.fat_g)
+        target = nutrition.from_grams(t.protein_g, t.carb_g, t.fat_g)
     else:
-        ledger = Ledger.of(db, user)
         target = ledger.day_target(ledger.today) - ledger.day_consumed(ledger.today)
     try:
         return pantry.solve(
@@ -57,6 +56,7 @@ def solve(data: SolveIn, user: CurrentUser, db: DB) -> SolveOut:
             [foods[i] for i in dict.fromkeys(data.food_ids)],
             set(data.required_ids),
             target,
+            net_carbs=ledger.profile.net_carbs,
         )
     except ValueError as e:
         raise HTTPException(422, str(e)) from e

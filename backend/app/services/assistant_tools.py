@@ -99,7 +99,7 @@ class Toolbox:
         total = Macros()
         for d in drafted:
             m = d.macros
-            total = total + Macros(m.kcal, m.protein_g, m.carb_g, m.fat_g)
+            total = total + Macros(m.kcal, m.protein_g, m.carb_g, m.fat_g, m.fiber_g)
         return {
             "items": [
                 {
@@ -131,12 +131,21 @@ class Toolbox:
 
     def get_day_status(self, _: NoArgs) -> Json:
         day = self.ledger.day(self.ledger.today)
+
+        def counted(m: MacrosOut) -> Json:
+            # Net carbs are worked out here, so the model never subtracts fibre itself.
+            values = m.model_dump()
+            if day.net_carbs:
+                values["net_carb_g"] = round(values.pop("carb_g") - values["fiber_g"], 1)
+            return values
+
         return {
             "date": day.date.isoformat(),
             "training_day": day.is_training,
-            "target": day.target.model_dump(),
-            "consumed": day.consumed.model_dump(),
-            "remaining": day.remaining.model_dump(),
+            "carbs_counted": "net (without fibre)" if day.net_carbs else "total",
+            "target": counted(day.target),
+            "consumed": counted(day.consumed),
+            "remaining": counted(day.remaining),
             "over_by_kcal": day.overshoot_kcal,
             "rolling_7_day": {
                 "balance_kcal": day.rolling.balance_kcal,
@@ -173,7 +182,14 @@ class Toolbox:
             return {"error": "The pantry is empty. The user can add staples on the Solver tab."}
         today = self.ledger.today
         left = self.ledger.day_target(today) - self.ledger.day_consumed(today)
-        s = pantry.solve(self.ledger.db, self.ledger.user.id, [p.food for p in stock], set(), left)
+        s = pantry.solve(
+            self.ledger.db,
+            self.ledger.user.id,
+            [p.food for p in stock],
+            set(),
+            left,
+            net_carbs=self.ledger.profile.net_carbs,
+        )
         return {
             "status": s.status,
             "portions": [

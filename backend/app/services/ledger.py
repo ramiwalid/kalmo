@@ -118,8 +118,29 @@ class Ledger:
                     out[date.fromisoformat(day)] += delta
         return out
 
+    @property
+    def custom_targets(self) -> bool:
+        return self.profile.target_mode == "custom"
+
     def set_target(self, kcal: float, source: str) -> None:
-        macros = nutrition.split_macros(kcal, self.current_weight(), self.profile.protein_per_kg)
+        self._store_target(
+            nutrition.split_macros(kcal, self.current_weight(), self.profile.protein_per_kg), source
+        )
+
+    def set_custom_target(self, protein_g: float, carb_g: float, fat_g: float) -> None:
+        """The user's own numbers, from today on. Earlier days keep the targets they had."""
+        self.profile.target_mode = "custom"
+        self._store_target(nutrition.from_grams(protein_g, carb_g, fat_g), "custom")
+
+    def use_calculated_targets(self) -> None:
+        self.profile.target_mode = "auto"
+        weight = self.current_weight()
+        p = self.profile
+        self.set_target(
+            nutrition.target_kcal(self.tdee().tdee, weight, p.target_rate_pct, p.sex), "profile"
+        )
+
+    def _store_target(self, macros: Macros, source: str) -> None:
         values = {
             "kcal": macros.kcal,
             "protein_g": macros.protein_g,
@@ -150,7 +171,10 @@ class Ledger:
 
     def day_consumed(self, day: date) -> Macros:
         return sum(
-            (Macros(e.kcal, e.protein_g, e.carb_g, e.fat_g) for e in self.entries(day, day)),
+            (
+                Macros(e.kcal, e.protein_g, e.carb_g, e.fat_g, e.fiber_g)
+                for e in self.entries(day, day)
+            ),
             Macros(),
         )
 
@@ -173,6 +197,7 @@ class Ledger:
             date=day,
             is_today=day == today,
             is_training=self.is_training(day),
+            net_carbs=self.profile.net_carbs,
             base_kcal=base.kcal,
             adjustment_kcal=round(target.kcal - base.kcal),
             target=MacrosOut.of(target),
@@ -290,7 +315,8 @@ class Ledger:
         ready = estimate.status == "adaptive"
         next_due = last + timedelta(days=CHECK_IN_DAYS) if last else None
         return CheckInOut(
-            due=ready and (next_due is None or self.today >= next_due),
+            # Custom targets are the user's to change: no suggestions.
+            due=ready and not self.custom_targets and (next_due is None or self.today >= next_due),
             next_due=next_due,
             ready=ready,
             tdee_kcal=round(estimate.tdee),
@@ -434,7 +460,7 @@ class Ledger:
                         (t := e.logged_at.astimezone(self.tz)).hour + t.minute / 60,
                         e.kcal,
                         e.protein_g,
-                        e.carb_g,
+                        e.carb_g - e.fiber_g if self.profile.net_carbs else e.carb_g,
                     )
                     for e in grouped[d]
                 ],
@@ -463,7 +489,9 @@ def save_profile(db: Session, user: User, data: ProfileIn) -> None:
         "target_rate_pct",
         "protein_per_kg",
     )
-    changed = existing is None or any(getattr(existing, k) != fields[k] for k in drivers)
+    changed = existing is None or (
+        existing.target_mode == "auto" and any(getattr(existing, k) != fields[k] for k in drivers)
+    )
     if existing is None:
         user.profile = Profile(user_id=user.id, **fields)
     else:

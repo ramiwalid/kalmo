@@ -2,7 +2,7 @@ import { QueryClient, type Mutation, type QueryKey } from "@tanstack/react-query
 import { createAsyncStoragePersister } from "@tanstack/query-async-storage-persister";
 import { del, get, set } from "idb-keyval";
 import { toast } from "sonner";
-import { api, ApiError, type Day, type LogEntry, type LogIn, type QuickAddIn } from "./api";
+import { api, ApiError, type Day, type LogEntry, type LogIn, type QuickAddIn, type Supplement } from "./api";
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 
@@ -10,9 +10,13 @@ export type AddVars = { entries: LogEntry[]; items?: LogIn[]; quick?: QuickAddIn
 export type EditVars = { entry: LogEntry; grams?: number; meal?: LogEntry["meal"] };
 export type DeleteVars = { entry: LogEntry };
 export type WeighVars = { date: string; weight_kg: number };
+export type SupplementVars = { id: number; date: string; taken: boolean };
 
-const total = (entries: LogEntry[], key: "kcal" | "protein_g" | "carb_g" | "fat_g") =>
-  entries.reduce((sum, e) => sum + e[key], 0);
+/** Changes queued on the device until the server has them. */
+export const QUEUED = ["log", "weight", "supplement"];
+
+const total = (entries: LogEntry[], key: "kcal" | "protein_g" | "carb_g" | "fat_g" | "fiber_g") =>
+  entries.reduce((sum, e) => sum + (e[key] ?? 0), 0);
 
 /** Show the result of a change immediately; the server's numbers replace these on refetch. */
 function withEntries(day: Day, entries: LogEntry[]): Day {
@@ -21,6 +25,7 @@ function withEntries(day: Day, entries: LogEntry[]): Day {
     protein_g: total(entries, "protein_g"),
     carb_g: total(entries, "carb_g"),
     fat_g: total(entries, "fat_g"),
+    fiber_g: total(entries, "fiber_g"),
   };
   const { target } = day;
   return {
@@ -32,6 +37,7 @@ function withEntries(day: Day, entries: LogEntry[]): Day {
       protein_g: target.protein_g - consumed.protein_g,
       carb_g: target.carb_g - consumed.carb_g,
       fat_g: target.fat_g - consumed.fat_g,
+      fiber_g: (target.fiber_g ?? 0) - consumed.fiber_g,
     },
   };
 }
@@ -109,6 +115,7 @@ export function createClient(): QueryClient {
             protein_g: e.protein_g * k,
             carb_g: e.carb_g * k,
             fat_g: e.fat_g * k,
+            fiber_g: (e.fiber_g ?? 0) * k,
           };
         }),
       ),
@@ -132,6 +139,30 @@ export function createClient(): QueryClient {
     mutationFn: (v: WeighVars) => api.put("/weights", v),
     onSettled: () => settle("weight"),
   });
+  // Ticking and unticking go out in order, so the last tap wins.
+  client.setMutationDefaults(["supplement", "taken"], {
+    scope: { id: "supplement" },
+    ...keep,
+    mutationFn: ({ id, date, taken }: SupplementVars) => {
+      const url = `/supplements/${id}/taken/${date}`;
+      return (taken ? api.put(url, {}) : api.delete(url)).catch((e: unknown) => {
+        if (e instanceof ApiError && e.status === 404) return null; // removed meanwhile
+        throw e;
+      });
+    },
+    onMutate: async ({ id, date, taken }: SupplementVars) => {
+      const key: QueryKey = ["supplements", date];
+      await client.cancelQueries({ queryKey: key });
+      const before = client.getQueryData<Supplement[]>(key);
+      if (before) client.setQueryData(key, before.map((s) => (s.id === id ? { ...s, taken } : s)));
+      return { key, before };
+    },
+    onError: undo,
+    onSettled: () => {
+      if (client.isMutating({ mutationKey: ["supplement"] }) <= 1)
+        void client.invalidateQueries({ queryKey: ["supplements"] });
+    },
+  });
   return client;
 }
 
@@ -148,12 +179,12 @@ export const persister = createAsyncStoragePersister({
 export const persistOptions = {
   persister,
   maxAge: WEEK,
-  buster: "1", // bump when a cached response shape changes
+  buster: "2", // bump when a cached response shape changes
   dehydrateOptions: {
     shouldDehydrateQuery: (q: { queryKey: QueryKey; state: { status: string } }) =>
       q.state.status === "success" && q.queryKey[0] !== "search",
     shouldDehydrateMutation: (m: Mutation) =>
-      m.state.status === "pending" && ["log", "weight"].includes(String(m.options.mutationKey?.[0])),
+      m.state.status === "pending" && QUEUED.includes(String(m.options.mutationKey?.[0])),
   },
 };
 

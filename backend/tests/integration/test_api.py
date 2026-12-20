@@ -72,7 +72,13 @@ class TestLog:
     def test_macros_come_from_the_food_row(self, client: TestClient) -> None:
         log(client, "chicken breast", 200)
         d = client.get(f"/api/days/{day(0)}").json()
-        assert d["consumed"] == {"kcal": 330, "protein_g": 62, "carb_g": 0, "fat_g": 7.2}
+        assert d["consumed"] == {
+            "kcal": 330,
+            "protein_g": 62,
+            "carb_g": 0,
+            "fat_g": 7.2,
+            "fiber_g": 0,
+        }
         assert d["remaining"]["kcal"] == d["target"]["kcal"] - 330
 
     def test_resending_an_entry_does_not_duplicate_it(self, client: TestClient) -> None:

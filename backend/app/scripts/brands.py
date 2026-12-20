@@ -1,9 +1,12 @@
-"""Brands kept from USDA's ~2M branded rows. Most of the rest is regional store-brand copies.
+"""Popular brands among USDA's ~2M branded rows: these get embeddings for search by meaning.
 
-Matched against the normalised `brand_name`, falling back to `brand_owner`.
+Every other brand is kept too, but found by its words only. Matched against the normalised
+`brand_name`, falling back to `brand_owner`.
 """
 
 MAX_PER_BRAND = 250
+# Other brands: how many times one product name is kept. Store-brand copies repeat each other.
+MAX_PER_NAME = 3
 
 _BRANDS = """
 365 everyday value|365 whole foods market|amy's|annie's|applegate|arnold|aunt jemima|babybel|

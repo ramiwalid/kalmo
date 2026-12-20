@@ -14,10 +14,13 @@ MIN_FAT_PER_KG = 0.6
 
 @dataclass(frozen=True)
 class Macros:
+    """`carb_g` is total carbohydrate; `fiber_g` is the part of it that is fibre."""
+
     kcal: float = 0.0
     protein_g: float = 0.0
     carb_g: float = 0.0
     fat_g: float = 0.0
+    fiber_g: float = 0.0
 
     def __add__(self, o: "Macros") -> "Macros":
         return Macros(
@@ -25,18 +28,35 @@ class Macros:
             self.protein_g + o.protein_g,
             self.carb_g + o.carb_g,
             self.fat_g + o.fat_g,
+            self.fiber_g + o.fiber_g,
         )
 
     def __sub__(self, o: "Macros") -> "Macros":
         return self + o.scaled(-1)
 
     def scaled(self, k: float) -> "Macros":
-        return Macros(self.kcal * k, self.protein_g * k, self.carb_g * k, self.fat_g * k)
+        return Macros(
+            self.kcal * k, self.protein_g * k, self.carb_g * k, self.fat_g * k, self.fiber_g * k
+        )
 
     def rounded(self) -> "Macros":
         return Macros(
-            round(self.kcal), round(self.protein_g, 1), round(self.carb_g, 1), round(self.fat_g, 1)
+            round(self.kcal),
+            round(self.protein_g, 1),
+            round(self.carb_g, 1),
+            round(self.fat_g, 1),
+            round(self.fiber_g, 1),
         )
+
+    def net(self) -> "Macros":
+        """Carbs counted without fibre. Calories are unchanged: labels already account for it."""
+        return Macros(self.kcal, self.protein_g, self.carb_g - self.fiber_g, self.fat_g)
+
+
+def from_grams(protein_g: float, carb_g: float, fat_g: float) -> Macros:
+    """Targets someone typed in: calories follow from the grams (4/4/9)."""
+    kcal = protein_g * KCAL_PROTEIN + carb_g * KCAL_CARB + fat_g * KCAL_FAT
+    return Macros(round(kcal), protein_g, carb_g, fat_g)
 
 
 def for_grams(per_100g: Macros, grams: float) -> Macros:

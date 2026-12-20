@@ -1,10 +1,11 @@
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Path, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.auth import DB, CurrentUser
+from app.core.ratelimit import barcode_lookups
 from app.models.schemas import (
     CustomFoodIn,
     FoodOut,
@@ -13,8 +14,16 @@ from app.models.schemas import (
     SavedMealIn,
     SavedMealOut,
 )
-from app.models.tables import Food, FoodPortion, LogEntry, SavedMeal, SavedMealItem, User
-from app.services import food_search
+from app.models.tables import (
+    Food,
+    FoodBarcode,
+    FoodPortion,
+    LogEntry,
+    SavedMeal,
+    SavedMealItem,
+    User,
+)
+from app.services import barcodes, food_search
 from app.services.embeddings import embed_documents
 from app.services.nutrition import Macros
 from app.services.resolver import macros_of
@@ -60,6 +69,24 @@ def recent(user: CurrentUser, db: DB) -> list[FoodOut]:
     return [FoodOut.model_validate(foods[i]) for i in order]
 
 
+@router.get("/foods/barcode/{code}")
+def by_barcode(
+    code: Annotated[str, Path(pattern=r"^\d{6,14}$")], user: CurrentUser, db: DB
+) -> FoodOut:
+    """404 means nobody has this product yet: the app then offers to add it from the label."""
+    food = barcodes.find(db, user.id, code)
+    if food is None:
+        # Only codes we don't know reach Open Food Facts; keep one person from hammering it.
+        barcode_lookups.require(db, str(user.id), 60, "That's a lot of new barcodes. Wait a bit.")
+        try:
+            food = barcodes.lookup(db, user.id, code)
+        except barcodes.Unavailable as e:
+            raise HTTPException(503, "The barcode database isn't answering. Try search.") from e
+    if food is None:
+        raise HTTPException(404, "This barcode isn't in the database yet")
+    return FoodOut.model_validate(food)
+
+
 @router.post("/foods", status_code=201)
 def create_food(data: CustomFoodIn, user: CurrentUser, db: DB) -> FoodOut:
     per_100 = Macros(data.kcal, data.protein_g, data.carb_g, data.fat_g).scaled(
@@ -73,11 +100,15 @@ def create_food(data: CustomFoodIn, user: CurrentUser, db: DB) -> FoodOut:
         protein_g=per_100.protein_g,
         carb_g=per_100.carb_g,
         fat_g=per_100.fat_g,
+        fiber_g=data.fiber_g * 100 / data.serving_g if data.fiber_g is not None else None,
         search_text=" ".join(tokens(data.description)),
         embedding=next(iter(embed_documents([data.description]))),
         portions=[FoodPortion(seq=0, label="serving", grams=data.serving_g)],
     )
     db.add(food)
+    if data.barcode:
+        db.flush()
+        db.add(FoodBarcode(code=barcodes.normalize(data.barcode), food_id=food.id))
     db.commit()
     return FoodOut.model_validate(food)
 

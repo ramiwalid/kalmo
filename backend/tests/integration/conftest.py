@@ -196,6 +196,7 @@ def offline_embeddings(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(embeddings, "embed_query", fake_vector)
     monkeypatch.setattr(food_search, "embed_query", fake_vector)
     monkeypatch.setattr("app.api.foods.embed_documents", many)
+    monkeypatch.setattr("app.services.barcodes.embed_documents", many)
     spelling._vocabulary.clear()
 
 
