@@ -1,25 +1,31 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Plus, Settings } from "lucide-react";
-import Link from "next/link";
+import { ChevronLeft, ChevronRight, Coffee, Cookie, Moon, Plus, Salad, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { api, type Day, type LogEntry, type Meal } from "@/lib/api";
-import { addDays, dayName, fmtDate, foodName, MEAL_LABEL, MEALS, n0, shortDate } from "@/lib/format";
+import { addDays, dayName, fmtDate, foodName, MEAL_LABEL, MEALS, n0 } from "@/lib/format";
 import { useAction, useDay, useToday } from "@/lib/hooks";
-import { PageHeader } from "../app-shell";
+import { cn } from "@/lib/utils";
 import { ChatDock } from "../log/chat-dock";
-import { LogPanel } from "../log/log-panel";
+import { useLogger } from "../log/logger";
 import { Button } from "../ui/button";
 import { Card, Skeleton } from "../ui/card";
 import { Field, Input } from "../ui/field";
 import { Sheet } from "../ui/sheet";
 import { CheckInCard } from "./check-in-card";
 import { EntrySheet } from "./entry-sheet";
-import { MacroSummary } from "./macro-summary";
+import { MacroSummary, QuickTiles } from "./macro-summary";
 import { RecoveryCard } from "./recovery";
 import { RollingWeek } from "./rolling-week";
 import { WeightCard } from "./weight-card";
+
+const MEAL_STYLE: Record<Meal, { icon: LucideIcon; tone: string }> = {
+  breakfast: { icon: Coffee, tone: "bg-orange-400/15 text-orange-300" },
+  lunch: { icon: Salad, tone: "bg-lime-400/15 text-lime-300" },
+  dinner: { icon: Moon, tone: "bg-violet-400/15 text-violet-300" },
+  snack: { icon: Cookie, tone: "bg-pink-400/15 text-pink-300" },
+};
 
 export function TodayScreen() {
   const today = useToday();
@@ -32,7 +38,7 @@ export function TodayScreen() {
 function DayView({ date, today, onDate }: { date: string; today: string; onDate: (d: string) => void }) {
   const day = useDay(date);
   const yesterday = useDay(addDays(today, -1));
-  const [adding, setAdding] = useState<Meal | null>(null);
+  const log = useLogger();
   const [editing, setEditing] = useState<LogEntry | null>(null);
   const isToday = date === today;
 
@@ -41,94 +47,89 @@ function DayView({ date, today, onDate }: { date: string; today: string; onDate:
     isToday && yesterday.data?.overshoot_kcal && !yesterday.data.active_plan ? yesterday.data : null;
 
   return (
-    <main className="px-4 md:px-6 xl:mr-[var(--dock)] xl:px-8">
-      <PageHeader title={dayName(date, today)}>
-        <div className="flex items-center">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Previous day"
-            onClick={() => onDate(addDays(date, -1))}
-          >
-            <ChevronLeft />
-          </Button>
-          <span className="min-w-14 text-center text-sm text-muted-foreground">{shortDate(date)}</span>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Next day"
-            disabled={isToday}
-            onClick={() => onDate(addDays(date, 1))}
-          >
-            <ChevronRight />
-          </Button>
-          <Button asChild variant="ghost" size="icon" className="-mr-2 md:hidden">
-            <Link href="/settings" aria-label="Settings">
-              <Settings />
-            </Link>
-          </Button>
+    <main className="mx-auto max-w-2xl px-4 md:mx-0 md:max-w-none md:px-6 xl:mr-[var(--dock)] xl:px-8">
+      <header className="flex min-h-16 items-center justify-between gap-3 md:min-h-20">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight">{dayName(date, today)}</h1>
+          <p className="text-sm text-muted-foreground">
+            {fmtDate(date, { weekday: isToday ? "long" : undefined, month: "long", day: "numeric" })}
+          </p>
         </div>
-      </PageHeader>
+        <div className="flex items-center gap-1">
+          {!isToday && (
+            <Button variant="soft" className="h-11 rounded-full px-4 text-sm" onClick={() => onDate(today)}>
+              Today
+            </Button>
+          )}
+          <div className="flex items-center rounded-full border bg-card">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Previous day"
+              className="rounded-full"
+              onClick={() => onDate(addDays(date, -1))}
+            >
+              <ChevronLeft />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Next day"
+              className="rounded-full"
+              disabled={isToday}
+              onClick={() => onDate(addDays(date, 1))}
+            >
+              <ChevronRight />
+            </Button>
+          </div>
+        </div>
+      </header>
 
       <div className="@container">
-        <div className="grid grid-cols-1 gap-4 md:gap-5 @2xl:grid-cols-2 @2xl:[&>.span]:col-span-2">
-          {day.data ? (
-            <>
-              <div className="span">
-                <MacroSummary day={day.data} />
-              </div>
-              {day.data.overshoot_kcal > 0 && (
-                <div className="span">
-                  <RecoveryCard day={day.data} today={today} />
-                </div>
-              )}
-              {carried && (
-                <div className="span">
-                  <RecoveryCard day={carried} today={today} />
-                </div>
-              )}
+        {day.data ? (
+          <div className="grid grid-cols-1 gap-4 md:gap-5 @2xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+            <div className="grid content-start gap-4 md:gap-5">
+              <MacroSummary day={day.data} />
+              <QuickTiles day={day.data} />
+              {day.data.overshoot_kcal > 0 && <RecoveryCard day={day.data} today={today} />}
+              {carried && <RecoveryCard day={carried} today={today} />}
               {isToday && (
-                <div className="span empty:hidden">
+                <div className="empty:hidden">
                   <CheckInCard />
                 </div>
               )}
+              <Diary day={day.data} onAdd={(meal) => log({ meal, date })} onEdit={setEditing} />
+            </div>
+            <div className="grid content-start gap-4 md:gap-5">
               <RollingWeek rolling={day.data.rolling} date={date} />
-              <WeightCard today={today} />
-              <Meals day={day.data} onAdd={setAdding} onEdit={setEditing} />
-            </>
-          ) : day.isError ? (
-            <Card className="span grid justify-items-start gap-3">
-              <p className="text-muted-foreground">
-                This day isn&apos;t saved on this device and couldn&apos;t be loaded.
-              </p>
-              <Button variant="secondary" onClick={() => day.refetch()}>
-                Try again
-              </Button>
-            </Card>
-          ) : (
-            <>
-              <Skeleton className="span h-64" />
-              <Skeleton className="h-64" />
-              <Skeleton className="h-64" />
-            </>
-          )}
-        </div>
+              <WeightCard />
+            </div>
+          </div>
+        ) : day.isError ? (
+          <Card className="grid justify-items-start gap-3">
+            <p className="text-muted-foreground">
+              This day isn&apos;t saved on this device and couldn&apos;t be loaded.
+            </p>
+            <Button variant="secondary" onClick={() => day.refetch()}>
+              Try again
+            </Button>
+          </Card>
+        ) : (
+          <div className="grid gap-4">
+            <Skeleton className="h-72 rounded-3xl" />
+            <Skeleton className="h-16" />
+            <Skeleton className="h-80" />
+          </div>
+        )}
       </div>
       <ChatDock date={date} />
-
-      <Sheet
-        open={adding !== null}
-        onOpenChange={(open) => !open && setAdding(null)}
-        title={adding ? `Add to ${MEAL_LABEL[adding].toLowerCase()}` : "Log food"}
-      >
-        {adding && <LogPanel date={date} meal={adding} onLogged={() => setAdding(null)} />}
-      </Sheet>
       <EntrySheet entry={editing} onClose={() => setEditing(null)} />
     </main>
   );
 }
 
-function Meals({
+/** All four meals in one card: what's in each, and a + to add to it. */
+function Diary({
   day,
   onAdd,
   onEdit,
@@ -139,67 +140,73 @@ function Meals({
 }) {
   const [saving, setSaving] = useState<Meal | null>(null);
   return (
-    <>
+    <section aria-label="Meals" className="overflow-hidden rounded-2xl border bg-card">
       {MEALS.map((meal) => {
         const entries = day.entries.filter((e) => e.meal === meal);
         const kcal = entries.reduce((s, e) => s + e.kcal, 0);
         const savable = entries.filter((e) => e.food_id && e.grams).length > 0;
+        const { icon: Icon, tone } = MEAL_STYLE[meal];
         return (
-          <Card key={meal} className="flex flex-col p-0 md:p-0">
-            <div className="flex min-h-13 items-center gap-2 pr-1 pl-4 md:min-h-16 md:pr-2 md:pl-6">
-              <h2 className="font-medium md:text-lg">{MEAL_LABEL[meal]}</h2>
-              {entries.length > 0 && (
-                <span className="text-sm text-muted-foreground md:text-base">{n0(kcal)} kcal</span>
-              )}
-              <span className="flex-1" />
+          <div key={meal} className="border-b last:border-b-0">
+            <div className="flex min-h-16 items-center gap-3 py-2 pr-2 pl-4 md:pl-5">
+              <span className={cn("grid size-10 shrink-0 place-items-center rounded-xl", tone)}>
+                <Icon className="size-5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2 className="leading-tight font-semibold">{MEAL_LABEL[meal]}</h2>
+                <p className="text-sm text-muted-foreground">
+                  {entries.length > 0 ? (
+                    <>
+                      <span className="font-medium text-foreground">{n0(kcal)}</span> kcal
+                    </>
+                  ) : (
+                    "Nothing yet"
+                  )}
+                </p>
+              </div>
               {savable && (
-                <Button variant="ghost" className="px-2 text-sm font-normal" onClick={() => setSaving(meal)}>
-                  Save as meal
+                <Button
+                  variant="ghost"
+                  className="px-3 text-sm font-normal"
+                  aria-label={`Save ${MEAL_LABEL[meal].toLowerCase()} as a meal`}
+                  onClick={() => setSaving(meal)}
+                >
+                  Save
                 </Button>
               )}
               <Button
-                variant="ghost"
+                variant="soft"
                 size="icon"
                 aria-label={`Add to ${MEAL_LABEL[meal].toLowerCase()}`}
+                className="rounded-full"
                 onClick={() => onAdd(meal)}
               >
-                <Plus />
+                <Plus className="!size-5" />
               </Button>
             </div>
             {entries.length > 0 && (
-              <ul className="pb-2 md:pb-3">
+              <ul className="pb-2">
                 {entries.map((e) => (
                   <li key={e.id}>
                     <button
                       type="button"
                       onClick={() => onEdit(e)}
-                      className="flex min-h-12 w-full items-center justify-between gap-4 px-4 py-1.5 text-left hover:bg-raised md:min-h-14 md:px-6"
+                      className="flex min-h-13 w-full items-center justify-between gap-4 py-1.5 pr-4 pl-[4.25rem] text-left transition-colors hover:bg-raised active:bg-raised md:pr-5 md:pl-[4.5rem]"
                     >
                       <span className="min-w-0">
-                        <span className="block truncate text-[0.9375rem] md:text-base">
-                          {foodName(e.description)}
-                        </span>
-                        <span className="text-xs text-muted-foreground md:text-sm">
+                        <span className="block truncate text-[0.9375rem]">{foodName(e.description)}</span>
+                        <span className="text-xs text-muted-foreground">
                           {e.grams ? `${n0(e.grams)} g · ` : ""}
                           {n0(e.protein_g)} P · {n0(e.carb_g)} C · {n0(e.fat_g)} F
                         </span>
                       </span>
-                      <span className="text-[0.9375rem] md:text-lg">{n0(e.kcal)}</span>
+                      <span className="shrink-0 text-[0.9375rem] font-medium">{n0(e.kcal)}</span>
                     </button>
                   </li>
                 ))}
               </ul>
             )}
-            {entries.length === 0 && (
-              <button
-                type="button"
-                onClick={() => onAdd(meal)}
-                className="mx-4 mb-4 min-h-12 flex-1 rounded-lg border border-dashed border-input px-4 text-left text-[0.9375rem] text-muted-foreground hover:bg-raised hover:text-foreground md:mx-6 md:mb-6 md:min-h-20 md:text-center"
-              >
-                Add {meal === "snack" ? "a snack" : meal}
-              </button>
-            )}
-          </Card>
+          </div>
         );
       })}
       <Sheet open={saving !== null} onOpenChange={(open) => !open && setSaving(null)} title="Save as meal">
@@ -211,7 +218,7 @@ function Meals({
           />
         )}
       </Sheet>
-    </>
+    </section>
   );
 }
 

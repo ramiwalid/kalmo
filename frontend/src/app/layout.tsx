@@ -14,11 +14,14 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#09090b",
+  themeColor: "#09090f",
   colorScheme: "dark",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  // Android shrinks the page for the keyboard rather than covering it. iOS ignores this; see
+  // lib/viewport.ts for how it's handled there.
+  interactiveWidget: "resizes-content",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

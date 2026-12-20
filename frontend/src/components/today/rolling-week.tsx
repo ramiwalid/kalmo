@@ -14,7 +14,7 @@ export function RollingWeek({ rolling, date }: { rolling: Day["rolling"]; date: 
   }[status];
 
   return (
-    <Card className="flex items-end gap-4 md:flex-col md:items-stretch md:gap-5">
+    <Card id="week" className="flex scroll-mt-4 items-end gap-4 md:flex-col md:items-stretch md:gap-5">
       <div className="min-w-0 flex-1 md:flex-none">
         <h2 className="text-sm text-muted-foreground md:text-base">Rolling week</h2>
         <p className="mt-1 leading-snug font-medium text-balance md:text-xl">
@@ -45,12 +45,12 @@ export function RollingWeek({ rolling, date }: { rolling: Day["rolling"]; date: 
                 <span
                   className={cn(
                     "absolute inset-x-0.5 bottom-0 rounded-t-[4px]",
-                    over ? "bg-over" : "bg-primary",
+                    over ? "bg-over" : "bg-gradient-to-t from-primary-strong to-primary",
                   )}
                   style={{ height: `${(d.consumed_kcal / top) * 100}%` }}
                 />
                 <span
-                  className="absolute inset-x-0 h-px bg-foreground ring-1 ring-card"
+                  className="absolute inset-x-0 h-px bg-foreground/70 ring-1 ring-card"
                   style={{ bottom: `${(d.target_kcal / top) * 100}%` }}
                 />
               </span>

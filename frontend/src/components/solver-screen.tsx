@@ -123,7 +123,7 @@ export function SolverScreen() {
                     <span
                       aria-hidden
                       className={cn(
-                        "grid size-5 shrink-0 place-items-center rounded border",
+                        "grid size-5 shrink-0 place-items-center rounded-md border",
                         on ? "border-primary-strong bg-primary-strong text-white" : "border-input",
                       )}
                     >
@@ -193,7 +193,7 @@ export function SolverScreen() {
               : `Solve with ${chosen.length} ${chosen.length === 1 ? "food" : "foods"}`}
           </Button>
           {!solve.data && (
-            <div className="hidden min-h-64 content-center gap-3 rounded-xl border border-dashed border-input p-8 text-muted-foreground lg:grid">
+            <div className="hidden min-h-64 content-center gap-3 rounded-2xl border border-dashed border-input p-8 text-muted-foreground lg:grid">
               <p className="text-lg text-foreground">Your portions show up here</p>
               <p>Pick a protein, a carb and a fat source to get closest to your macros.</p>
               <p>Tap the lock on a picked food to make sure it&apos;s used.</p>
@@ -206,18 +206,21 @@ export function SolverScreen() {
         </div>
       </div>
 
-      <Sheet open={adding} onOpenChange={setAdding} title="Add to pantry">
-        <FoodSearch
-          autoFocus
-          onPick={(food) =>
-            add.mutate(food, {
-              onSuccess: () => {
-                if (chosen.length < MAX && !chosen.includes(food.id)) setChosen([...chosen, food.id]);
-                setAdding(false);
-              },
-            })
-          }
-        />
+      <Sheet full open={adding} onOpenChange={setAdding} title="Add to pantry">
+        <div className="-mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1">
+          <FoodSearch
+            sticky
+            autoFocus
+            onPick={(food) =>
+              add.mutate(food, {
+                onSuccess: () => {
+                  if (chosen.length < MAX && !chosen.includes(food.id)) setChosen([...chosen, food.id]);
+                  setAdding(false);
+                },
+              })
+            }
+          />
+        </div>
       </Sheet>
       <Sheet
         open={limits !== null}
@@ -300,7 +303,7 @@ function Result({
       </div>
       {s.portions.length > 0 && (
         <>
-          <ul className="divide-y rounded-lg border">
+          <ul className="divide-y rounded-xl border">
             {s.portions.map((p) => (
               <li key={p.food.id} className="flex items-center gap-4 p-3">
                 <span className="w-20 shrink-0 text-2xl font-semibold tracking-tight">

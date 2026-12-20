@@ -17,7 +17,7 @@ export function RecoveryCard({ day, today }: { day: Day; today: string }) {
   const when = dayName(day.date, today);
   const plan = day.active_plan;
   return (
-    <Card className="flex flex-wrap items-center justify-between gap-3">
+    <Card className="flex flex-wrap items-center justify-between gap-3 border-over/25 bg-over/6">
       <div className="min-w-0 flex-1 basis-56">
         <h2 className="font-medium md:text-lg">
           {plan ? `${STRATEGY[plan].title} is on` : `${when} went ${n0(day.overshoot_kcal)} kcal over`}
@@ -119,8 +119,8 @@ function Option({
       disabled={!o.available}
       onClick={onSelect}
       className={cn(
-        "grid gap-2 rounded-xl border p-3.5 text-left transition-colors disabled:opacity-55",
-        selected ? "border-primary bg-raised" : "hover:bg-raised",
+        "grid gap-2 rounded-2xl border p-3.5 text-left transition-colors disabled:opacity-55",
+        selected ? "border-primary bg-primary/10" : "hover:bg-raised",
       )}
     >
       <span>

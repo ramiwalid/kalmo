@@ -1,25 +1,33 @@
 @import "tailwindcss";
 
-/* Dark only for now. Macro hues are validated for colour-blind separation on --card. */
+/* Dark only for now. Macro hues stay in separate families (green, blue, amber) for colour-blind
+   separation on --card; they are just brighter than before. */
 :root {
   color-scheme: dark;
-  --background: #09090b;
-  --card: #18181b;
-  --raised: #212125;
-  --border: #27272a;
-  --input: #3f3f46;
-  --foreground: #fafafa;
-  --muted-foreground: #a1a1aa;
-  --primary: #818cf8;
-  --primary-strong: #4f46e5;
-  --protein: #10b981;
-  --carbs: #0284c7;
-  --fat: #d97706;
-  --over: #fbbf24;
-  --ring: #a5b4fc;
+  --background: #09090f;
+  --card: #13131b;
+  --raised: #1c1c27;
+  --border: #252532;
+  --input: #383848;
+  --foreground: #f8f8fc;
+  --muted-foreground: #9d9db2;
+  --primary: #8f87ff;
+  --primary-strong: #5b4cf0;
+  --accent: #c084fc;
+  --protein: #34d399;
+  --carbs: #38bdf8;
+  --fat: #f59e0b;
+  --over: #fcd34d;
+  --ring: #a5a0ff;
   --dock: 24rem; /* chat panel on wide screens */
   --nav-height: 4rem;
+  --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+
+  /* The part of the screen the keyboard leaves visible. lib/viewport.ts keeps these current. */
+  --vvh: 100dvh;
+  --kb: 0px;
+  --sheet-pad: calc(1rem + var(--safe-bottom));
 }
 
 @theme inline {
@@ -32,6 +40,7 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-primary: var(--primary);
   --color-primary-strong: var(--primary-strong);
+  --color-accent: var(--accent);
   --color-protein: var(--protein);
   --color-carbs: var(--carbs);
   --color-fat: var(--fat);
@@ -68,6 +77,9 @@
     font-family: var(--font-sans), system-ui, sans-serif;
     font-variant-numeric: tabular-nums;
     overscroll-behavior-y: none;
+    background:
+      radial-gradient(60rem 28rem at 50% -12rem, rgb(91 76 240 / 0.14), transparent 70%), var(--background);
+    background-repeat: no-repeat;
   }
   :focus-visible {
     outline: 2px solid var(--ring);
@@ -91,6 +103,30 @@
   input::-webkit-inner-spin-button {
     appearance: none;
     margin: 0;
+  }
+  input[type="search"]::-webkit-search-cancel-button {
+    appearance: none;
+  }
+}
+
+/* Bottom sheets sit on top of the keyboard and never grow past what's visible, so a list under a
+   search field scrolls inside the sheet instead of running off the screen. */
+.sheet-drawer {
+  bottom: var(--kb);
+  max-height: calc(var(--vvh) - var(--safe-top) - 0.75rem);
+}
+.sheet-drawer-full {
+  height: calc(var(--vvh) - var(--safe-top) - 0.75rem);
+}
+.sheet-pad {
+  padding-bottom: var(--sheet-pad);
+}
+/* A page that holds its own scrolling, like the chat: the visible height above the tab bar. */
+@layer components {
+  .fit-screen {
+    height: calc(
+      var(--vvh) - var(--safe-top) - var(--nav-space, calc(var(--nav-height) + var(--safe-bottom)))
+    );
   }
 }
 

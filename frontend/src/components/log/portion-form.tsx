@@ -3,16 +3,16 @@
 import { ArrowLeft } from "lucide-react";
 import { useState } from "react";
 import type { Food, Macros, Meal } from "@/lib/api";
-import { foodName, MEAL_LABEL, MEALS, n0 } from "@/lib/format";
+import { foodName, MEAL_LABEL, MEALS, n0, previewMacros } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
 import { Field, NumberInput, Select } from "../ui/field";
-import { previewMacros } from "@/lib/format";
 
 export function MacroLine({ m }: { m: Macros }) {
   return (
-    <dl className="grid grid-cols-4 gap-2 rounded-lg border bg-background p-3 text-center">
+    <dl className="grid grid-cols-4 gap-2 rounded-2xl border bg-background/60 p-3 text-center">
       {[
-        ["Calories", n0(m.kcal), "bg-foreground"],
+        ["Calories", n0(m.kcal), "bg-primary"],
         ["Protein", `${n0(m.protein_g)} g`, "bg-protein"],
         ["Carbs", `${n0(m.carb_g)} g`, "bg-carbs"],
         ["Fat", `${n0(m.fat_g)} g`, "bg-fat"],
@@ -45,31 +45,32 @@ export function MealSelect({ value, onChange }: { value: Meal; onChange: (m: Mea
   );
 }
 
+const GRAM_CHIPS = [50, 100, 150, 200];
+const COUNT_CHIPS = [0.5, 1, 1.5, 2];
+
 export function PortionForm({
   food,
-  meal: initialMeal,
   onBack,
   onSubmit,
 }: {
   food: Food;
-  meal: Meal;
   onBack: () => void;
-  onSubmit: (grams: number, meal: Meal) => void;
+  onSubmit: (grams: number) => void;
 }) {
   // Start from one natural portion when the food has one, otherwise 100 g.
   const natural = food.portions.findIndex((p) => !/^(oz|lb|g)$/.test(p.label));
   const [unit, setUnit] = useState(natural);
   const [amount, setAmount] = useState(natural >= 0 ? "1" : "100");
-  const [meal, setMeal] = useState(initialMeal);
   const grams = Number(amount || 0) * (unit >= 0 ? food.portions[unit].grams : 1);
   const valid = grams > 0 && grams <= 5000;
+  const chips = unit >= 0 ? COUNT_CHIPS : GRAM_CHIPS;
 
   return (
     <form
       className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault();
-        if (valid) onSubmit(Math.round(grams * 10) / 10, meal);
+        if (valid) onSubmit(Math.round(grams * 10) / 10);
       }}
     >
       <div className="flex items-start gap-1">
@@ -82,13 +83,14 @@ export function PortionForm({
         >
           <ArrowLeft />
         </Button>
-        <div className="pt-2">
-          <h3 className="leading-snug font-medium">{foodName(food.description, food.brand)}</h3>
+        <div className="min-w-0 pt-2">
+          <h3 className="leading-snug font-semibold">{foodName(food.description, food.brand)}</h3>
           {foodName(food.description) !== food.description && (
             <p className="mt-0.5 text-xs text-muted-foreground">{food.description}</p>
           )}
         </div>
       </div>
+      <MacroLine m={previewMacros(food, grams)} />
       <div className="grid grid-cols-[1fr_1.6fr] gap-3">
         <Field label="Amount">
           {(id) => (
@@ -96,8 +98,8 @@ export function PortionForm({
               id={id}
               value={amount}
               onValue={setAmount}
-              autoFocus
               onFocus={(e) => e.target.select()}
+              className="text-lg font-semibold"
             />
           )}
         </Field>
@@ -122,8 +124,24 @@ export function PortionForm({
           )}
         </Field>
       </div>
-      <MealSelect value={meal} onChange={setMeal} />
-      <MacroLine m={previewMacros(food, grams)} />
+      <div role="group" aria-label="Quick picks" className="grid grid-cols-4 gap-2">
+        {chips.map((c) => (
+          <button
+            key={c}
+            type="button"
+            aria-pressed={Number(amount) === c}
+            onClick={() => setAmount(String(c))}
+            className={cn(
+              "h-11 rounded-xl border text-sm transition-colors",
+              Number(amount) === c
+                ? "border-primary/60 bg-primary/12 text-foreground"
+                : "text-muted-foreground hover:bg-raised",
+            )}
+          >
+            {unit >= 0 ? (c === 0.5 ? "½" : c === 1.5 ? "1½" : c) : `${c} g`}
+          </button>
+        ))}
+      </div>
       {grams > 5000 && <p className="text-sm text-over">That&apos;s over 5 kg. Check the unit.</p>}
       <Button type="submit" size="lg" disabled={!valid}>
         Log {n0(grams)} g

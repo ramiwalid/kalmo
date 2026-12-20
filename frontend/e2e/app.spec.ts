@@ -28,6 +28,9 @@ test("search, log, edit, delete and undo", async ({ page }) => {
   await sheet.getByLabel("Unit").selectOption("-1");
   await sheet.getByLabel("Amount").fill("100");
   await sheet.getByRole("button", { name: "Log 100 g" }).click();
+  // The sheet stays open for the next food, with a running total.
+  await expect(sheet.getByText("1 item added")).toBeVisible();
+  await sheet.getByRole("button", { name: "Done" }).click();
   await expect(sheet).toBeHidden();
   await expect.poll(() => left(page)).toBe(before + 160);
 
@@ -80,6 +83,7 @@ test("offline: the app opens, a meal logged offline survives a restart and syncs
   await sheet.getByRole("button", { name: "Quick" }).click();
   await sheet.getByLabel("Calories").fill("321");
   await sheet.getByRole("button", { name: "Log 321 kcal" }).click();
+  await sheet.getByRole("button", { name: "Done" }).click();
   await expect.poll(() => left(page)).toBe(before + 321);
   await expect(page.getByText(/Offline\. 1 change/)).toBeVisible();
 
@@ -101,6 +105,37 @@ test("offline: the app opens, a meal logged offline survives a restart and syncs
   expect(saved).toBe(1); // sent exactly once
 });
 
+test("a weigh-in is two taps from Today", async ({ page }) => {
+  await page.getByRole("button", { name: /Log weight|Weighed in/ }).click();
+  const sheet = page.getByRole("dialog");
+  const field = sheet.getByLabel(/^Weight in/);
+  await expect(field).toBeVisible();
+  if (!(await field.inputValue())) await field.fill("80");
+  const value = Number(await field.inputValue());
+  await sheet.getByRole("button", { name: /more$/ }).click();
+  await expect(field).toHaveValue((value + 0.1).toFixed(1));
+  await sheet.getByRole("button", { name: "Save weight" }).click();
+  await expect(sheet).toBeHidden();
+});
+
+test("food search results stay inside the sheet", async ({ page }) => {
+  await page.getByRole("button", { name: "Log food" }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "Search" }).click();
+  await sheet.getByLabel("Search foods").fill("chicken");
+  const results = sheet.getByRole("button", { name: /kcal$/ });
+  await expect(results.first()).toBeVisible();
+  const box = (await sheet.boundingBox())!;
+  const viewport = page.viewportSize()!;
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1);
+  // The field stays put while the list scrolls under it.
+  const field = sheet.getByLabel("Search foods");
+  const top = (await field.boundingBox())!.y;
+  await results.last().scrollIntoViewIfNeeded();
+  expect((await field.boundingBox())!.y).toBeCloseTo(top, 0);
+});
+
 test("every field in the food sheets is large enough that iOS won't zoom", async ({ page }) => {
   const sizes = () =>
     page
@@ -114,7 +149,10 @@ test("every field in the food sheets is large enough that iOS won't zoom", async
     expect(Math.min(...(await sizes()))).toBeGreaterThanOrEqual(16);
   }
   await sheet.getByLabel("Search foods").fill("avocado");
-  await sheet.getByRole("button", { name: /^Avocados, raw/ }).first().click();
+  await sheet
+    .getByRole("button", { name: /^Avocados, raw/ })
+    .first()
+    .click();
   await expect(sheet.getByLabel("Unit")).toBeVisible();
   expect(Math.min(...(await sizes()))).toBeGreaterThanOrEqual(16);
 });
@@ -125,7 +163,8 @@ test("an overshoot offers three ways back", async ({ page }) => {
   await sheet.getByRole("button", { name: "Quick" }).click();
   await sheet.getByLabel("Calories").fill("2600");
   await sheet.getByRole("button", { name: /^Log 2,600/ }).click();
-  await page.getByRole("button", { name: "See 3 options" }).click();
+  await sheet.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "See 3 options" }).first().click(); // today's, above yesterday's
   await expect(page.getByRole("radio")).toHaveCount(3);
   await page.getByRole("radio", { name: /Even spread/ }).click();
   await page.getByRole("button", { name: "Use even spread" }).click();

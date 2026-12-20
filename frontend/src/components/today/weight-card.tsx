@@ -6,7 +6,7 @@ import { WeightChart } from "../trends/charts";
 import { Card, Skeleton } from "../ui/card";
 import { WeighInButton } from "./weigh-in";
 
-export function WeightCard({ today }: { today: string }) {
+export function WeightCard() {
   const units = useUnits();
   const unit = weightUnit(units);
   const { data, isLoading } = useTrends(30);
@@ -18,16 +18,16 @@ export function WeightCard({ today }: { today: string }) {
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-sm text-muted-foreground md:text-base">Trend weight</h2>
-          <p className="mt-1 leading-snug font-medium md:text-xl">
+          <p className="mt-0.5 text-xl font-semibold tracking-tight md:text-2xl">
             {s?.trend_kg ? `${n1(toDisplay(s.trend_kg, units))} ${unit}` : "No weigh-ins yet"}
           </p>
           {s?.weekly_change_kg != null && (
-            <p className="mt-1 text-xs text-muted-foreground md:text-sm">
+            <p className="mt-0.5 text-xs text-muted-foreground md:text-sm">
               {signed(toDisplay(s.weekly_change_kg, units), (x) => x.toFixed(2))} {unit} a week
             </p>
           )}
         </div>
-        <WeighInButton date={today} />
+        <WeighInButton label="Log" />
       </div>
       {points.length > 1 ? (
         <div className="md:min-h-0 md:flex-1">

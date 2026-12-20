@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { Trends } from "@/lib/api";
 import { fmtDate, n0, n1, signed, toDisplay, weightUnit } from "@/lib/format";
-import { useInsights, useToday, useTrends, useUnits } from "@/lib/hooks";
+import { useInsights, useTrends, useUnits } from "@/lib/hooks";
 import { PageHeader } from "../app-shell";
 import { CheckInCard } from "../today/check-in-card";
 import { WeighInButton } from "../today/weigh-in";
@@ -19,14 +19,15 @@ const RANGES = [
 ];
 
 export function TrendsScreen() {
-  const today = useToday();
   const units = useUnits();
   const [days, setDays] = useState(30);
   const trends = useTrends(days);
 
   return (
     <main className="px-4 md:px-6 xl:px-8">
-      <PageHeader title="Trends">{today && <WeighInButton date={today} />}</PageHeader>
+      <PageHeader title="Trends">
+        <WeighInButton />
+      </PageHeader>
       <div className="grid grid-cols-1 gap-4 md:gap-5">
         <Segmented
           label="Time range"
@@ -127,7 +128,7 @@ function Summary({ s }: { s: Trends["summary"] }) {
     ],
   ];
   return (
-    <dl className="grid grid-cols-2 overflow-hidden rounded-xl border bg-card lg:grid-cols-4">
+    <dl className="grid grid-cols-2 overflow-hidden rounded-2xl border bg-card lg:grid-cols-4">
       {tiles.map(([label, value, note]) => (
         <div key={label} className="-mt-px -ml-px border-t border-l p-4 md:p-6">
           <dt className="text-sm text-muted-foreground md:text-base">{label}</dt>

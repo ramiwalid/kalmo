@@ -42,6 +42,9 @@ Frontend (from `frontend/`, Node 24 via `.nvmrc`):
 
 - Log changes are queued offline (`frontend/src/lib/offline.ts`). Entry ids come from the client
   so a retry can't log twice. Keep new log mutations idempotent.
+- The iPhone keyboard covers the page without resizing it, so `dvh` and `bottom: 0` put inputs and
+  lists behind it. Sheets size to the visible area through `lib/viewport.ts` (`--vvh`, `--kb`);
+  use `<Sheet full>` for anything with a search field over a list.
 - Bump `buster` in `offline.ts` when a cached response changes shape, and `CACHE` in
   `public/sw.js` when the caching rules change.
 - USDA's newest Foundation archive is missing files, so `ingest_usda.py` pins an older release.

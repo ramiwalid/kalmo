@@ -16,7 +16,7 @@ export function CheckInCard() {
   if (!c?.due || !c.ready) return null;
   const hold = c.delta_kcal === 0;
   return (
-    <Card className="flex flex-wrap items-center gap-x-8 gap-y-3">
+    <Card className="flex flex-wrap items-center gap-x-8 gap-y-3 border-primary/30 bg-primary/8">
       <div className="min-w-0 flex-1 basis-80">
         <h2 className="font-medium md:text-lg">
           {hold ? "Weekly check-in: keep your target" : `Weekly check-in: ${signed(c.delta_kcal)} kcal a day`}

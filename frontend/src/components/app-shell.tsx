@@ -1,35 +1,36 @@
 "use client";
 
 import {
+  Calculator,
+  ChartLine,
   CloudOff,
-  LineChart,
+  House,
+  MessageSquareText,
   PanelLeft,
   Plus,
   RefreshCw,
-  Scale,
   Settings,
-  Sun,
-  Utensils,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { ApiError } from "@/lib/api";
-import { useMe, useOnline, usePendingCount, useToday } from "@/lib/hooks";
+import { useMe, useOnline, usePendingCount } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 import { ChatProvider } from "./log/chat";
-import { LogPanel } from "./log/log-panel";
+import { LoggerProvider, useLogger } from "./log/logger";
 import { Logo } from "./logo";
 import { Button } from "./ui/button";
-import { Sheet } from "./ui/sheet";
 
-const TABS = [
-  { href: "/", label: "Today", icon: Sun },
-  { href: "/log", label: "Log", icon: Utensils },
-  { href: "/trends", label: "Trends", icon: LineChart },
-  { href: "/solver", label: "Solver", icon: Scale },
-];
+const TODAY = { href: "/", label: "Today", icon: House };
+const TRENDS = { href: "/trends", label: "Trends", icon: ChartLine };
+const SOLVER = { href: "/solver", label: "Solver", icon: Calculator };
 const SETTINGS = { href: "/settings", label: "Settings", icon: Settings };
+const ASSISTANT = { href: "/log", label: "Assistant", icon: MessageSquareText };
+
+/** Phones: two tabs either side of the log button. */
+const BAR = [TODAY, TRENDS, null, SOLVER, SETTINGS];
+const SIDEBAR = [TODAY, ASSISTANT, TRENDS, SOLVER, SETTINGS];
 
 export function AppShell({ children }: { children: ReactNode }) {
   const me = useMe();
@@ -60,26 +61,27 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
   return (
     <ChatProvider>
-      <Frame>{children}</Frame>
+      <LoggerProvider>
+        <Frame>{children}</Frame>
+      </LoggerProvider>
     </ChatProvider>
   );
 }
 
 function Frame({ children }: { children: ReactNode }) {
   const path = usePathname();
-  const today = useToday();
+  const log = useLogger();
   const [wide, setWide] = useState(true);
-  const [adding, setAdding] = useState(false);
 
   return (
     <div className="md:flex">
       <aside
         className={cn(
-          "sticky top-0 hidden h-dvh shrink-0 flex-col border-r px-3 py-4 md:flex",
-          wide ? "w-56" : "w-18",
+          "sticky top-0 hidden h-dvh shrink-0 flex-col border-r bg-background/60 px-3 py-4 md:flex",
+          wide ? "w-60" : "w-18",
         )}
       >
-        <div className={cn("mb-6 flex items-center gap-2", wide ? "justify-between pl-2" : "justify-center")}>
+        <div className={cn("mb-5 flex items-center gap-2", wide ? "justify-between pl-2" : "justify-center")}>
           {wide && (
             <span className="flex items-center gap-2.5 text-lg font-semibold">
               <Logo className="size-7" /> Kalmo
@@ -95,8 +97,18 @@ function Frame({ children }: { children: ReactNode }) {
             <PanelLeft />
           </Button>
         </div>
+        <Button
+          size="lg"
+          aria-label="Log food or weight"
+          title={wide ? undefined : "Log"}
+          onClick={() => log()}
+          className={cn("mb-5", !wide && "px-0")}
+        >
+          <Plus className="!size-5" />
+          {wide && "Log"}
+        </Button>
         <nav aria-label="Main" className="flex flex-1 flex-col gap-1">
-          {[...TABS, SETTINGS].map(({ href, label, icon: Icon }) => (
+          {SIDEBAR.map(({ href, label, icon: Icon }) => (
             <Link
               key={href}
               href={href}
@@ -104,12 +116,14 @@ function Frame({ children }: { children: ReactNode }) {
               aria-label={label}
               title={wide ? undefined : label}
               className={cn(
-                "flex h-12 items-center gap-3 rounded-lg px-3 text-base transition-colors last:mt-auto",
+                "flex h-12 items-center gap-3 rounded-xl px-3 text-base transition-colors last:mt-auto",
                 !wide && "justify-center",
-                path === href ? "bg-raised text-foreground" : "text-muted-foreground hover:text-foreground",
+                path === href
+                  ? "bg-raised text-foreground"
+                  : "text-muted-foreground hover:bg-raised/60 hover:text-foreground",
               )}
             >
-              <Icon className="size-5 shrink-0" />
+              <Icon className={cn("size-5 shrink-0", path === href && "text-primary")} />
               {wide && label}
             </Link>
           ))}
@@ -119,45 +133,46 @@ function Frame({ children }: { children: ReactNode }) {
       <div
         className={cn(
           "min-w-0 flex-1 pt-[env(safe-area-inset-top)]",
-          path !== "/log" && "pb-[calc(var(--nav-height)+var(--safe-bottom)+5rem)] md:pb-10",
+          path !== "/log" && "pb-[calc(var(--nav-height)+var(--safe-bottom)+2rem)] md:pb-10",
         )}
       >
         <SyncStatus />
         {children}
       </div>
 
-      {path !== "/log" && path !== "/settings" && (
-        <button
-          type="button"
-          aria-label="Log food"
-          onClick={() => setAdding(true)}
-          className="fixed right-4 bottom-[calc(var(--nav-height)+var(--safe-bottom)+1rem)] z-30 grid size-14 place-items-center rounded-full bg-primary-strong text-white shadow-lg shadow-black/50 transition-transform active:scale-95 md:bottom-6 xl:hidden"
-        >
-          <Plus className="size-6" />
-        </button>
-      )}
-      <Sheet open={adding} onOpenChange={setAdding} title="Log food">
-        <LogPanel date={today} onLogged={() => setAdding(false)} />
-      </Sheet>
-
       <nav
         aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-20 flex border-t bg-background pb-[var(--safe-bottom)] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-white/5 bg-background/80 pb-[var(--safe-bottom)] backdrop-blur-xl backdrop-saturate-150 md:hidden"
       >
-        {TABS.map(({ href, label, icon: Icon }) => (
-          <Link
-            key={href}
-            href={href}
-            aria-current={path === href ? "page" : undefined}
-            className={cn(
-              "flex h-[var(--nav-height)] flex-1 flex-col items-center justify-center gap-1 text-xs",
-              path === href ? "text-foreground" : "text-muted-foreground",
-            )}
-          >
-            <Icon className={cn("size-5", path === href && "text-primary")} />
-            {label}
-          </Link>
-        ))}
+        <div className="mx-auto grid h-[var(--nav-height)] max-w-lg grid-cols-5">
+          {BAR.map((tab) =>
+            tab ? (
+              <Link
+                key={tab.href}
+                href={tab.href}
+                aria-current={path === tab.href ? "page" : undefined}
+                className={cn(
+                  "flex flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium transition-colors",
+                  path === tab.href ? "text-foreground" : "text-muted-foreground",
+                )}
+              >
+                <tab.icon className={cn("size-[1.375rem]", path === tab.href && "text-primary")} />
+                {tab.label}
+              </Link>
+            ) : (
+              <div key="log" className="grid place-items-center">
+                <button
+                  type="button"
+                  aria-label="Log food or weight"
+                  onClick={() => log()}
+                  className="-mt-5 grid size-14 place-items-center rounded-full bg-gradient-to-br from-primary-strong to-violet-500 text-white shadow-lg ring-4 shadow-primary-strong/40 ring-background transition-transform active:scale-95"
+                >
+                  <Plus className="size-7" strokeWidth={2.4} />
+                </button>
+              </div>
+            ),
+          )}
+        </div>
       </nav>
     </div>
   );
@@ -179,7 +194,7 @@ function SyncStatus() {
   return (
     <p
       role="status"
-      className="flex items-center justify-center gap-2 border-b bg-card px-4 py-2 text-sm text-muted-foreground"
+      className="flex items-center justify-center gap-2 border-b border-over/20 bg-over/8 px-4 py-2 text-sm text-over"
     >
       <Icon className="size-4 shrink-0" />
       {online
@@ -195,7 +210,7 @@ function SyncStatus() {
 export function PageHeader({ title, children }: { title: ReactNode; children?: ReactNode }) {
   return (
     <header className="flex min-h-16 items-center justify-between gap-3 md:min-h-20">
-      <h1 className="text-xl font-semibold md:text-2xl">{title}</h1>
+      <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
       {children}
     </header>
   );

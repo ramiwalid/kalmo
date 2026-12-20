@@ -22,6 +22,9 @@ import { cn, newId } from "@/lib/utils";
 import { Button } from "../ui/button";
 import { asHistory, useChat, type Turn } from "./chat";
 import { FoodSearch } from "./food-search";
+import type { Logged } from "./log-panel";
+
+type OnLogged = (l: Logged) => void;
 
 const EXAMPLES = [
   "3 eggs and 2 slices of toast",
@@ -29,7 +32,7 @@ const EXAMPLES = [
   "Protein shake and a banana",
 ];
 
-export function Assistant({ date, onLogged }: { date: string; onLogged?: () => void }) {
+export function Assistant({ date, meal, onLogged }: { date: string; meal?: Meal; onLogged?: OnLogged }) {
   const { turns, setTurns } = useChat();
   const [text, setText] = useState("");
   const online = useOnline();
@@ -75,7 +78,7 @@ export function Assistant({ date, onLogged }: { date: string; onLogged?: () => v
                   key={e}
                   type="button"
                   onClick={() => setText(e)}
-                  className="min-h-11 rounded-lg border px-3 text-left text-sm text-muted-foreground hover:text-foreground"
+                  className="min-h-11 rounded-full border bg-background/40 px-4 text-left text-sm text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
                 >
                   {e}
                 </button>
@@ -88,18 +91,25 @@ export function Assistant({ date, onLogged }: { date: string; onLogged?: () => v
           t.role === "user" ? (
             <p
               key={t.id}
-              className="max-w-[85%] self-end rounded-2xl rounded-br-md bg-raised px-3.5 py-2 text-[0.9375rem]"
+              className="max-w-[85%] self-end rounded-2xl rounded-br-md bg-gradient-to-br from-primary-strong to-violet-600 px-3.5 py-2 text-[0.9375rem] text-white"
             >
               {t.text}
             </p>
           ) : (
             <div key={t.id} className="grid gap-2">
               <p className="text-[0.9375rem] whitespace-pre-line">{t.text}</p>
-              {t.draft && t.draft.length > 0 && <Draft turn={t} date={date} onLogged={onLogged} />}
+              {t.draft && t.draft.length > 0 && (
+                <Draft turn={t} date={date} meal={meal} onLogged={onLogged} />
+              )}
             </div>
           ),
         )}
-        {ask.isPending && <p className="text-sm text-muted-foreground">Looking up your food…</p>}
+        {ask.isPending && (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <span aria-hidden className="size-2 animate-pulse rounded-full bg-primary" />
+            Looking up your food…
+          </p>
+        )}
         <div ref={end} />
       </div>
 
@@ -113,7 +123,7 @@ export function Assistant({ date, onLogged }: { date: string; onLogged?: () => v
           e.preventDefault();
           send(text);
         }}
-        className="flex items-end gap-1 rounded-xl border border-input bg-background p-1 focus-within:border-ring"
+        className="flex shrink-0 items-end gap-1 rounded-2xl border border-input bg-background p-1 focus-within:border-ring"
       >
         <textarea
           aria-label="What did you eat?"
@@ -137,12 +147,18 @@ export function Assistant({ date, onLogged }: { date: string; onLogged?: () => v
             aria-label={voice.listening ? "Stop dictation" : "Dictate"}
             aria-pressed={voice.listening}
             onClick={voice.listening ? voice.stop : voice.start}
-            className={cn(voice.listening && "bg-primary-strong text-white")}
+            className={cn("rounded-xl", voice.listening && "bg-primary-strong text-white")}
           >
             {voice.listening ? <Square /> : <Mic />}
           </Button>
         )}
-        <Button type="submit" size="icon" aria-label="Send" disabled={!text.trim() || ask.isPending}>
+        <Button
+          type="submit"
+          size="icon"
+          aria-label="Send"
+          disabled={!text.trim() || ask.isPending}
+          className="rounded-xl"
+        >
           <ArrowUp />
         </Button>
       </form>
@@ -151,7 +167,7 @@ export function Assistant({ date, onLogged }: { date: string; onLogged?: () => v
 }
 
 /** Most people eat the same few things, so the day before is one tap away. */
-function RepeatDay({ date, onLogged }: { date: string; onLogged?: () => void }) {
+function RepeatDay({ date, onLogged }: { date: string; onLogged?: OnLogged }) {
   const before = useDay(addDays(date, -1)).data;
   const repeat = useRepeatEntries();
   const meals = MEALS.map((meal) => ({
@@ -162,7 +178,7 @@ function RepeatDay({ date, onLogged }: { date: string; onLogged?: () => void }) 
   return (
     <section className="mt-3 grid gap-2">
       <h3 className="font-medium">Same as the day before</h3>
-      <ul className="divide-y rounded-xl border">
+      <ul className="divide-y rounded-2xl border">
         {meals.map(({ meal, entries }) => {
           const kcal = n0(sumMacros(entries).kcal);
           return (
@@ -176,12 +192,12 @@ function RepeatDay({ date, onLogged }: { date: string; onLogged?: () => void }) 
                 </p>
               </div>
               <Button
-                variant="secondary"
+                variant="soft"
                 aria-label={`Log ${MEAL_LABEL[meal].toLowerCase()} again`}
                 onClick={() => {
                   repeat(entries, date);
-                  toast.success(`Logged ${kcal} kcal`);
-                  onLogged?.();
+                  if (!onLogged) toast.success(`Logged ${kcal} kcal`);
+                  onLogged?.({ kind: "food", count: entries.length, kcal: sumMacros(entries).kcal });
                 }}
               >
                 Log
@@ -194,11 +210,21 @@ function RepeatDay({ date, onLogged }: { date: string; onLogged?: () => void }) 
   );
 }
 
-function Draft({ turn, date, onLogged }: { turn: Turn; date: string; onLogged?: () => void }) {
+function Draft({
+  turn,
+  date,
+  meal: fallback,
+  onLogged,
+}: {
+  turn: Turn;
+  date: string;
+  meal?: Meal;
+  onLogged?: OnLogged;
+}) {
   const { setTurns } = useChat();
   const log = useLogFoods();
   const items = turn.draft ?? [];
-  const [meal, setMeal] = useState<Meal>(items.find((d) => d.meal)?.meal ?? mealNow());
+  const [meal, setMeal] = useState<Meal>(items.find((d) => d.meal)?.meal ?? fallback ?? mealNow());
   const setItems = (draft: DraftItem[]) =>
     setTurns((all) => all.map((t) => (t.id === turn.id ? { ...t, draft } : t)));
   const change = (i: number, patch: Partial<DraftItem>) =>
@@ -216,7 +242,7 @@ function Draft({ turn, date, onLogged }: { turn: Turn; date: string; onLogged?: 
     );
   }
   return (
-    <div className="rounded-xl border bg-card">
+    <div className="rounded-2xl border bg-background/40">
       <ul className="divide-y">
         {items.map((d, i) => (
           <DraftRow
@@ -232,7 +258,7 @@ function Draft({ turn, date, onLogged }: { turn: Turn; date: string; onLogged?: 
           aria-label="Meal"
           value={meal}
           onChange={(e) => setMeal(e.target.value as Meal)}
-          className="h-11 rounded-lg border border-input bg-background px-2"
+          className="h-11 rounded-xl border border-input bg-background px-2"
         >
           {MEALS.map((m) => (
             <option key={m} value={m}>
@@ -250,7 +276,7 @@ function Draft({ turn, date, onLogged }: { turn: Turn; date: string; onLogged?: 
               "assistant",
             );
             setTurns((all) => all.map((t) => (t.id === turn.id ? { ...t, logged: true } : t)));
-            onLogged?.();
+            onLogged?.({ kind: "food", count: ready.length, kcal: total.kcal });
           }}
         >
           Log {n0(total.kcal)} kcal
@@ -318,7 +344,7 @@ function DraftRow({
                 const g = Math.min(Number(v) || 0, 5000);
                 onChange({ grams: g, macros: previewMacros(food, g), assumption: null, clarification: null });
               }}
-              className="h-11 w-full rounded-lg border border-input bg-background pr-7 pl-3"
+              className="h-11 w-full rounded-xl border border-input bg-background pr-7 pl-3"
             />
             <span className="pointer-events-none absolute inset-y-0 right-3 grid place-items-center text-sm text-muted-foreground">
               g
@@ -350,7 +376,7 @@ function DraftRow({
                 onClick={() =>
                   pick(o.food, o.grams, { clarification: null, assumption: o.label, macros: o.macros })
                 }
-                className="min-h-11 rounded-lg border border-input px-3 text-sm hover:bg-raised"
+                className="min-h-11 rounded-xl border border-input px-3 text-sm hover:bg-raised"
               >
                 {o.label} <span className="text-muted-foreground">{n0(o.macros.kcal)} kcal</span>
               </button>
